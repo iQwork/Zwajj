@@ -81,5 +81,3 @@ export async function signOutFirebase() {
   await signOut(auth);
 }
 
-// Run startup check silently
-void testFirestoreConnection();

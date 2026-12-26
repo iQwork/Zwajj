@@ -1,0 +1,542 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Zero-Trust Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'yaser6000as@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidHandleIndex(data) {
+      return data.keys().hasAll(['taken', 'createdAt'])
+        && data.keys().hasOnly(['taken', 'createdAt'])
+        && data.taken == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAccountPrivate(data) {
+      return data.keys().hasAll(['uid', 'handle', 'role', 'status', 'riskFlags', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'handle', 'role', 'status', 'riskFlags', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.handle is string && data.handle.size() >= 4 && data.handle.size() <= 32 && data.handle.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.role == 'user'
+        && data.status in ['active', 'restricted', 'suspended', 'banned', 'deleted']
+        && data.riskFlags is list && data.riskFlags.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'gender', 'age', 'governorate', 'maritalStatus', 'education', 'occupation', 'isHidden', 'acceptingRequests', 'hideWeight', 'hideSect', 'covenantAccepted', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'gender', 'age', 'birthDate', 'governorate', 'maritalStatus', 'education', 'occupation', 'heightCm', 'weightKg', 'religiosity', 'religion', 'sect', 'hobbies', 'maleDetails', 'femaleDetails', 'preferences', 'isHidden', 'acceptingRequests', 'hideWeight', 'hideSect', 'covenantAccepted', 'covenantAcceptedAt', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
+        && data.gender in ['male', 'female']
+        && data.age is int && data.age >= 18 && data.age <= 99
+        && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 32))
+        && data.governorate is string && data.governorate.size() >= 2 && data.governorate.size() <= 60
+        && data.maritalStatus is string && data.maritalStatus.size() >= 2 && data.maritalStatus.size() <= 40
+        && data.education is string && data.education.size() >= 2 && data.education.size() <= 60
+        && data.occupation is string && data.occupation.size() >= 2 && data.occupation.size() <= 60
+        && (!('heightCm' in data) || (data.heightCm is int && data.heightCm >= 120 && data.heightCm <= 230))
+        && (!('weightKg' in data) || data.weightKg == null || (data.weightKg is int && data.weightKg >= 30 && data.weightKg <= 250))
+        && (!('religiosity' in data) || (data.religiosity is string && data.religiosity.size() <= 40))
+        && (!('religion' in data) || (data.religion is string && data.religion.size() <= 40))
+        && (!('sect' in data) || (data.sect is string && data.sect.size() <= 40))
+        && (!('hobbies' in data) || (data.hobbies is list && data.hobbies.size() <= 20))
+        && (!('maleDetails' in data) || data.maleDetails is map)
+        && (!('femaleDetails' in data) || data.femaleDetails is map)
+        && (!('preferences' in data) || data.preferences is map)
+        && data.isHidden is bool
+        && data.acceptingRequests is bool
+        && data.hideWeight is bool
+        && data.hideSect is bool
+        && data.covenantAccepted is bool
+        && (!('covenantAcceptedAt' in data) || (data.covenantAcceptedAt is string && data.covenantAcceptedAt.size() <= 64))
+        && data.status in ['active', 'restricted', 'suspended', 'banned']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeatures(data) {
+      return data.keys().hasAll(['ownerId', 'allowDirectView', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'eyeShape', 'eyebrowLength', 'eyebrowDensity', 'noseShapeId', 'smileType', 'skinToneIndex', 'allowDirectView', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && (!('eyeShape' in data) || (data.eyeShape is string && data.eyeShape.size() <= 40))
+        && (!('eyebrowLength' in data) || (data.eyebrowLength is string && data.eyebrowLength.size() <= 40))
+        && (!('eyebrowDensity' in data) || (data.eyebrowDensity is string && data.eyebrowDensity.size() <= 40))
+        && (!('noseShapeId' in data) || isValidId(data.noseShapeId))
+        && (!('smileType' in data) || (data.smileType is string && data.smileType.size() <= 60))
+        && (!('skinToneIndex' in data) || (data.skinToneIndex is int && data.skinToneIndex >= 0 && data.skinToneIndex <= 10))
+        && data.allowDirectView is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeatureRequest(data) {
+      return data.keys().hasAll(['requesterId', 'targetId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['requesterId', 'targetId', 'requesterName', 'targetName', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.requesterId)
+        && isValidId(data.targetId)
+        && data.requesterId != data.targetId
+        && (!('requesterName' in data) || (data.requesterName is string && data.requesterName.size() <= 60))
+        && (!('targetName' in data) || (data.targetName is string && data.targetName.size() <= 60))
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarriageRequest(data) {
+      return data.keys().hasAll(['fromUserId', 'toUserId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fromUserId', 'toUserId', 'note', 'status', 'conversationId', 'createdAt', 'updatedAt'])
+        && isValidId(data.fromUserId)
+        && isValidId(data.toUserId)
+        && data.fromUserId != data.toUserId
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && (!('conversationId' in data) || isValidId(data.conversationId))
+        && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['participantA', 'participantB', 'requestId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['participantA', 'participantB', 'requestId', 'status', 'lastMessageAt', 'lastMessagePreview', 'hasSeenReminderA', 'hasSeenReminderB', 'typingA', 'typingB', 'createdAt', 'updatedAt'])
+        && isValidId(data.participantA)
+        && isValidId(data.participantB)
+        && data.participantA != data.participantB
+        && isValidId(data.requestId)
+        && data.status in ['active', 'ended', 'blocked']
+        && (!('lastMessageAt' in data) || data.lastMessageAt is timestamp)
+        && (!('lastMessagePreview' in data) || (data.lastMessagePreview is string && data.lastMessagePreview.size() <= 160))
+        && (!('hasSeenReminderA' in data) || data.hasSeenReminderA is bool)
+        && (!('hasSeenReminderB' in data) || data.hasSeenReminderB is bool)
+        && (!('typingA' in data) || data.typingA is bool)
+        && (!('typingB' in data) || data.typingB is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'text', 'status', 'createdAt', 'expiresAt'])
+        && data.keys().hasOnly(['senderId', 'text', 'status', 'createdAt', 'expiresAt'])
+        && isValidId(data.senderId)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1500
+        && data.status in ['sent', 'delivered', 'read']
+        && data.createdAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    function isValidBlock(data) {
+      return data.keys().hasAll(['blockerId', 'blockedId', 'createdAt'])
+        && data.keys().hasOnly(['blockerId', 'blockedId', 'createdAt'])
+        && isValidId(data.blockerId)
+        && isValidId(data.blockedId)
+        && data.blockerId != data.blockedId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'reportedUserId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reporterId', 'reportedUserId', 'conversationId', 'messageId', 'messageSnippet', 'reason', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.reporterId)
+        && isValidId(data.reportedUserId)
+        && (!('conversationId' in data) || isValidId(data.conversationId))
+        && (!('messageId' in data) || isValidId(data.messageId))
+        && (!('messageSnippet' in data) || (data.messageSnippet is string && data.messageSnippet.size() <= 300))
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 1000
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'senderLabel', 'senderType', 'title', 'body', 'allowReply', 'isRead', 'createdAt', 'expiresAt'])
+        && data.keys().hasOnly(['userId', 'senderLabel', 'senderType', 'title', 'body', 'allowReply', 'isRead', 'replies', 'createdAt', 'expiresAt'])
+        && isValidId(data.userId)
+        && data.senderLabel is string && data.senderLabel.size() >= 1 && data.senderLabel.size() <= 80
+        && data.senderType in ['system', 'platform_admin', 'secondary_notice']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1200
+        && data.allowReply is bool
+        && data.isRead is bool
+        && (!('replies' in data) || (data.replies is list && data.replies.size() <= 20))
+        && data.createdAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll(['actorId', 'action', 'createdAt'])
+        && data.keys().hasOnly(['actorId', 'action', 'targetId', 'details', 'createdAt'])
+        && isValidId(data.actorId)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 120
+        && (!('targetId' in data) || isValidId(data.targetId))
+        && (!('details' in data) || (data.details is string && data.details.size() <= 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlatformSetting(data) {
+      return data.keys().hasAll(['key', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'updatedAt', 'payload'])
+        && isValidId(data.key)
+        && data.updatedAt is timestamp
+        && (!('payload' in data) || data.payload is map);
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.grantedAt is timestamp;
+    }
+
+    // ---------- Anonymous Handle Uniqueness Index ----------
+    match /handles/{handle} {
+      allow get: if isValidId(handle) && handle.size() >= 4 && handle.size() <= 32;
+      allow list: if false;
+      allow create: if isValidId(handle) && isSignedIn() && isValidHandleIndex(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(handle) && isAdmin();
+    }
+
+    // ---------- Admins (Strictly Google-Verified) ----------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdminRole(incoming()) && incoming().grantedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- Private Account Records (Strict Isolation) ----------
+    match /accounts_private/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid)
+        && isValidAccountPrivate(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'user'
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isValidAccountPrivate(incoming()) && (
+        isAdmin() ||
+        (isOwner(uid)
+          && incoming().uid == existing().uid
+          && incoming().handle == existing().handle
+          && incoming().role == existing().role
+          && incoming().status == existing().status
+          && incoming().riskFlags == existing().riskFlags
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']))
+      );
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ---------- Public Profiles (Zero PII, Zero Photos) ----------
+    match /profiles/{uid} {
+      allow get: if isValidId(uid) && (
+        isOwner(uid) ||
+        isAdmin() ||
+        (isSignedIn() && existing().isHidden == false && existing().status == 'active')
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && resource.data.isHidden == false && resource.data.status == 'active'
+      );
+      allow create: if isValidId(uid) && isOwner(uid)
+        && isValidProfile(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isValidProfile(incoming()) && (
+        isAdmin() ||
+        (isOwner(uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().gender == existing().gender
+          && incoming().status == existing().status
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'age', 'birthDate', 'governorate', 'maritalStatus',
+            'education', 'occupation', 'heightCm', 'weightKg', 'religiosity',
+            'religion', 'sect', 'hobbies', 'maleDetails', 'femaleDetails',
+            'preferences', 'isHidden', 'acceptingRequests', 'hideWeight',
+            'hideSect', 'covenantAccepted', 'covenantAcceptedAt', 'updatedAt'
+          ]))
+      );
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ---------- Consent-Gated Facial Features ----------
+    match /features/{uid} {
+      allow get: if isValidId(uid) && (
+        isOwner(uid) ||
+        isAdmin() ||
+        (isSignedIn() && existing().allowDirectView == true) ||
+        (isSignedIn()
+          && exists(/databases/$(database)/documents/feature_requests/$(request.auth.uid + '_' + uid))
+          && get(/databases/$(database)/documents/feature_requests/$(request.auth.uid + '_' + uid)).data.status == 'approved')
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid)
+        && isValidFeatures(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isValidFeatures(incoming()) && (
+        isAdmin() ||
+        (isOwner(uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'eyeShape', 'eyebrowLength', 'eyebrowDensity', 'noseShapeId',
+            'smileType', 'skinToneIndex', 'allowDirectView', 'updatedAt'
+          ]))
+      );
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // ---------- Feature Reveal Requests ----------
+    match /feature_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().requesterId == request.auth.uid || existing().targetId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.requesterId == request.auth.uid || resource.data.targetId == request.auth.uid)
+      );
+      allow create: if isValidId(requestId) && isSignedIn()
+        && isValidFeatureRequest(incoming())
+        && requestId == incoming().requesterId + '_' + incoming().targetId
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isValidFeatureRequest(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() && existing().targetId == request.auth.uid
+          && existing().status == 'pending'
+          && incoming().status in ['approved', 'rejected']
+          && incoming().requesterId == existing().requesterId
+          && incoming().targetId == existing().targetId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+      );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // ---------- Marriage Requests ----------
+    match /marriage_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().fromUserId == request.auth.uid || existing().toUserId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.fromUserId == request.auth.uid || resource.data.toUserId == request.auth.uid)
+      );
+      allow create: if isValidId(requestId) && isSignedIn()
+        && isValidMarriageRequest(incoming())
+        && incoming().fromUserId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/profiles/$(incoming().toUserId));
+      allow update: if isValidId(requestId) && isValidMarriageRequest(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() && existing().status == 'pending'
+          && incoming().fromUserId == existing().fromUserId
+          && incoming().toUserId == existing().toUserId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().toUserId == request.auth.uid && incoming().status in ['accepted', 'rejected'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'conversationId', 'updatedAt'])) ||
+            (existing().fromUserId == request.auth.uid && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ))
+      );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // ---------- Conversations (Participants + Read-Only Admin Oversight) ----------
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().participantA == request.auth.uid || existing().participantB == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (resource.data.participantA == request.auth.uid || resource.data.participantB == request.auth.uid)
+      );
+      allow create: if isValidId(conversationId) && isSignedIn()
+        && isValidConversation(incoming())
+        && (incoming().participantA == request.auth.uid || incoming().participantB == request.auth.uid)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/marriage_requests/$(incoming().requestId)).data.status == 'accepted';
+      allow update: if isValidId(conversationId) && isValidConversation(incoming()) && (
+        isAdmin() ||
+        (isSignedIn()
+          && (existing().participantA == request.auth.uid || existing().participantB == request.auth.uid)
+          && incoming().participantA == existing().participantA
+          && incoming().participantB == existing().participantB
+          && incoming().requestId == existing().requestId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'lastMessageAt', 'lastMessagePreview',
+            'hasSeenReminderA', 'hasSeenReminderB', 'typingA', 'typingB', 'updatedAt'
+          ])
+          && (incoming().status == existing().status || (existing().status == 'active' && incoming().status in ['ended', 'blocked'])))
+      );
+      allow delete: if isValidId(conversationId) && isAdmin();
+
+      // Master Gate on Messages Subcollection (Ephemeral 60-Minute TTL)
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && (
+          isAdmin() ||
+          (isSignedIn() && (
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantB == request.auth.uid
+          ))
+        );
+        allow list: if isAdmin() || (
+          isSignedIn() && (
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantB == request.auth.uid
+          )
+        );
+        // Admins are strictly read-only on chats; cannot spoof senderId
+        allow create: if isValidId(conversationId) && isValidId(messageId) && isSignedIn()
+          && isValidMessage(incoming())
+          && incoming().senderId == request.auth.uid
+          && incoming().status == 'sent'
+          && incoming().createdAt == request.time
+          && incoming().expiresAt > request.time
+          && incoming().expiresAt <= request.time + duration.value(65, 'm')
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.status == 'active'
+          && (
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantB == request.auth.uid
+          );
+        allow update: if isValidId(conversationId) && isValidId(messageId) && isSignedIn()
+          && isValidMessage(incoming())
+          && existing().senderId != request.auth.uid
+          && incoming().senderId == existing().senderId
+          && incoming().text == existing().text
+          && incoming().createdAt == existing().createdAt
+          && incoming().expiresAt == existing().expiresAt
+          && incoming().status in ['delivered', 'read']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          && (
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantB == request.auth.uid
+          );
+        // Expired messages may be permanently removed by participants or admins
+        allow delete: if isValidId(conversationId) && isValidId(messageId) && (
+          isAdmin() ||
+          (isSignedIn() && existing().expiresAt <= request.time && (
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantB == request.auth.uid
+          ))
+        );
+      }
+    }
+
+    // ---------- Blocks ----------
+    match /blocks/{blockId} {
+      allow get: if isValidId(blockId) && (isAdmin() || (isSignedIn() && existing().blockerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.blockerId == request.auth.uid);
+      allow create: if isValidId(blockId) && isSignedIn()
+        && isValidBlock(incoming())
+        && blockId == incoming().blockerId + '_' + incoming().blockedId
+        && incoming().blockerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(blockId) && (isAdmin() || (isSignedIn() && existing().blockerId == request.auth.uid));
+    }
+
+    // ---------- Reports ----------
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (isSignedIn() && existing().reporterId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+      allow create: if isValidId(reportId) && isSignedIn()
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) && isAdmin() && isValidReport(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- Notifications (24h TTL Broadcasts) ----------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isValidNotification(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().senderLabel == existing().senderLabel
+          && incoming().senderType == existing().senderType
+          && incoming().title == existing().title
+          && incoming().body == existing().body
+          && incoming().allowReply == existing().allowReply
+          && incoming().createdAt == existing().createdAt
+          && incoming().expiresAt == existing().expiresAt
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) ||
+            (existing().allowReply == true && incoming().diff(existing()).affectedKeys().hasOnly(['replies', 'isRead']))
+          ))
+      );
+      allow delete: if isValidId(notificationId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid && existing().expiresAt <= request.time)
+      );
+    }
+
+    // ---------- Platform Settings ----------
+    match /settings/{settingKey} {
+      allow get: if isValidId(settingKey);
+      allow list: if false;
+      allow create, update: if isValidId(settingKey) && isAdmin() && isValidPlatformSetting(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- Immutable Audit Logs ----------
+    match /admin_audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAdminAuditLog(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

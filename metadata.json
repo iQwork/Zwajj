@@ -1,0 +1,8 @@
+{
+  "name": "ميثاق الرحمة",
+  "description": "منصة عراقية متخصصة لتسهيل الزواج الرسمي والجاد وفق معايير التوافق والجدية والخصوصية والاحترام، بدون رقم هاتف أو بريد إلكتروني أو صور شخصية أو إعلانات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

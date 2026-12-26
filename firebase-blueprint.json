@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "HandleIndex": {
+      "title": "HandleIndex",
+      "description": "Anonymous uniqueness marker for custom user handles (no UID, no email, no phone).",
+      "type": "object",
+      "properties": {
+        "taken": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taken", "createdAt"]
+    },
+    "AccountPrivate": {
+      "title": "AccountPrivate",
+      "description": "Private account metadata isolated from public profiles. Passwords are managed natively by Firebase Auth.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handle": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user"] },
+        "status": { "type": "string", "enum": ["active", "restricted", "suspended", "banned", "deleted"] },
+        "riskFlags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "handle", "role", "status", "riskFlags", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly discoverable profile fields for serious marriage matching (zero PII, zero photos).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "gender": { "type": "string", "enum": ["male", "female"] },
+        "age": { "type": "integer" },
+        "birthDate": { "type": "string", "maxLength": 32 },
+        "governorate": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "maritalStatus": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "education": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "occupation": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "heightCm": { "type": "integer" },
+        "weightKg": { "type": "integer" },
+        "religiosity": { "type": "string", "maxLength": 40 },
+        "religion": { "type": "string", "maxLength": 40 },
+        "sect": { "type": "string", "maxLength": 40 },
+        "hobbies": { "type": "array" },
+        "maleDetails": { "type": "object" },
+        "femaleDetails": { "type": "object" },
+        "preferences": { "type": "object" },
+        "isHidden": { "type": "boolean" },
+        "acceptingRequests": { "type": "boolean" },
+        "hideWeight": { "type": "boolean" },
+        "hideSect": { "type": "boolean" },
+        "covenantAccepted": { "type": "boolean" },
+        "covenantAcceptedAt": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "restricted", "suspended", "banned"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "gender", "age", "governorate", "maritalStatus", "education", "occupation", "isHidden", "acceptingRequests", "hideWeight", "hideSect", "covenantAccepted", "status", "createdAt", "updatedAt"]
+    },
+    "UserFeatures": {
+      "title": "UserFeatures",
+      "description": "Consent-gated neutral SVG facial feature descriptions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eyeShape": { "type": "string", "maxLength": 40 },
+        "eyebrowLength": { "type": "string", "maxLength": 40 },
+        "eyebrowDensity": { "type": "string", "maxLength": 40 },
+        "noseShapeId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "smileType": { "type": "string", "maxLength": 60 },
+        "skinToneIndex": { "type": "integer" },
+        "allowDirectView": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "allowDirectView", "updatedAt"]
+    },
+    "FeatureRequest": {
+      "title": "FeatureRequest",
+      "description": "Explicit request and consent status to view another user's neutral facial features.",
+      "type": "object",
+      "properties": {
+        "requesterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "maxLength": 60 },
+        "targetName": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterId", "targetId", "status", "createdAt", "updatedAt"]
+    },
+    "MarriageRequest": {
+      "title": "MarriageRequest",
+      "description": "Formal marriage introduction request required before opening a private conversation.",
+      "type": "object",
+      "properties": {
+        "fromUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUserId", "toUserId", "status", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private 1-to-1 text conversation created only after an accepted marriage request.",
+      "type": "object",
+      "properties": {
+        "participantA": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantB": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["active", "ended", "blocked"] },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "lastMessagePreview": { "type": "string", "maxLength": 160 },
+        "hasSeenReminderA": { "type": "boolean" },
+        "hasSeenReminderB": { "type": "boolean" },
+        "typingA": { "type": "boolean" },
+        "typingB": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantA", "participantB", "requestId", "status", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Text-only ephemeral chat message expiring after 60 minutes.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "text", "status", "createdAt", "expiresAt"]
+    },
+    "Block": {
+      "title": "Block",
+      "description": "User block record.",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerId", "blockedId", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Abuse/safety report visible to reporter and administrators.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "messageId": { "type": "string", "maxLength": 128 },
+        "messageSnippet": { "type": "string", "maxLength": 300 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "adminNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reportedUserId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Admin-sent targeted notification (24h TTL) with optional user replies.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderType": { "type": "string", "enum": ["system", "platform_admin", "secondary_notice"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "allowReply": { "type": "boolean" },
+        "isRead": { "type": "boolean" },
+        "replies": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "senderLabel", "senderType", "title", "body", "allowReply", "isRead", "createdAt", "expiresAt"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Admin-managed platform configuration.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "payload": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative audit trail.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "action", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Verified administrator role membership.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/handles/{handle}": {
+      "schema": { "$ref": "#/entities/HandleIndex" },
+      "description": "Anonymous handle reservation markers for live availability checks."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Verified administrator role documents."
+    },
+    "/accounts_private/{uid}": {
+      "schema": { "$ref": "#/entities/AccountPrivate" },
+      "description": "Private account records isolated from public profiles."
+    },
+    "/profiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Discoverable non-PII profiles and mutual matching criteria."
+    },
+    "/features/{uid}": {
+      "schema": { "$ref": "#/entities/UserFeatures" },
+      "description": "Consent-gated neutral facial feature descriptions."
+    },
+    "/feature_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FeatureRequest" },
+      "description": "Explicit requests to reveal neutral facial features."
+    },
+    "/marriage_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/MarriageRequest" },
+      "description": "Formal marriage introduction requests."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private 1-to-1 text conversations."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Ephemeral text-only messages (60-minute TTL)."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/Block" },
+      "description": "User block records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Safety and abuse reports."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Admin-sent targeted notifications (24h TTL)."
+    },
+    "/settings/{settingKey}": {
+      "schema": { "$ref": "#/entities/PlatformSetting" },
+      "description": "Publicly readable platform config writable only by admins."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable administrative audit logs."
+    }
+  }
+}

@@ -1,0 +1,178 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './firebase.ts';
+import {
+  acceptCovenant,
+  getPublicSettings,
+  loadCurrentUserSession,
+  logoutCurrentUser,
+  saveUserProfile,
+} from './lib/firebaseService.ts';
+import type { PlatformSettings, UserProfile } from '../shared/types.ts';
+import { AdminDashboard } from './components/AdminDashboard.tsx';
+import { AuthModal } from './components/AuthModal.tsx';
+import { CovenantPage } from './components/CovenantPage.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { LandingPage } from './components/LandingPage.tsx';
+import { LegalModal } from './components/LegalModal.tsx';
+import { MainWorkspace } from './components/MainWorkspace.tsx';
+import { OnboardingFemale } from './components/OnboardingFemale.tsx';
+import { OnboardingMale } from './components/OnboardingMale.tsx';
+
+type AppView = 'landing' | 'onboarding' | 'edit_profile' | 'covenant' | 'workspace' | 'admin';
+
+export default function App() {
+  const [view, setView] = useState<AppView>('landing');
+  const [settings, setSettings] = useState<Partial<PlatformSettings>>({});
+  const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null);
+  const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | 'contribution' | 'help' | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [handle, setHandle] = useState('');
+
+  useEffect(() => {
+    void getPublicSettings()
+      .then(setSettings)
+      .catch(() => {});
+  }, []);
+
+  // Restore active Firebase Auth session seamlessly (without switching out of admin view)
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser || view === 'admin') return;
+      if (profile && profile.id === fbUser.uid) return;
+      const session = await loadCurrentUserSession(fbUser.uid);
+      if (session) {
+        setProfile(session.profile);
+        setHandle(session.handle);
+      }
+    });
+    return () => unsub();
+  }, [profile, view]);
+
+  const handleAuthenticated = (payload: {
+    profile: UserProfile;
+    handle: string;
+    isNewRegistration: boolean;
+  }) => {
+    setProfile(payload.profile);
+    setHandle(payload.handle);
+    setAuthModal(null);
+
+    if (payload.isNewRegistration) {
+      setView('onboarding');
+    } else if (!payload.profile.covenantAccepted) {
+      setView('covenant');
+    } else {
+      setView('workspace');
+    }
+  };
+
+  const handleSaveProfile = async (next: UserProfile, returnToWorkspace: boolean) => {
+    const saved = await saveUserProfile(next);
+    setProfile(saved);
+    if (returnToWorkspace) {
+      setView('workspace');
+    } else if (!saved.covenantAccepted) {
+      setView('covenant');
+    } else {
+      setView('workspace');
+    }
+  };
+
+  const handleAcceptCovenant = async () => {
+    if (!profile) return;
+    const updated = await acceptCovenant(profile);
+    setProfile(updated);
+    setView('workspace');
+  };
+
+  const handleLogout = async () => {
+    await logoutCurrentUser().catch(() => {});
+    setProfile(null);
+    setHandle('');
+    setView('landing');
+  };
+
+  return (
+    <ErrorBoundary>
+      {view === 'admin' && (
+        <AdminDashboard
+          onExit={() => setView(profile ? 'workspace' : 'landing')}
+          onSettingsChanged={(next) => setSettings(next)}
+        />
+      )}
+
+      {view === 'landing' && (
+        <LandingPage
+          settings={settings}
+          onRegister={() => setAuthModal('register')}
+          onLogin={() => setAuthModal('login')}
+          onOpenAdmin={() => setView('admin')}
+          onOpenLegal={(tab) => setLegalModal(tab)}
+        />
+      )}
+
+      {(view === 'onboarding' || view === 'edit_profile') && profile && (
+        profile.gender === 'male' ? (
+          <OnboardingMale
+            initialProfile={profile}
+            settings={settings}
+            isEditing={view === 'edit_profile'}
+            onSave={(p) => handleSaveProfile(p, view === 'edit_profile')}
+            onCancel={view === 'edit_profile' ? () => setView('workspace') : undefined}
+          />
+        ) : (
+          <OnboardingFemale
+            initialProfile={profile}
+            settings={settings}
+            isEditing={view === 'edit_profile'}
+            onSave={(p) => handleSaveProfile(p, view === 'edit_profile')}
+            onCancel={view === 'edit_profile' ? () => setView('workspace') : undefined}
+          />
+        )
+      )}
+
+      {view === 'covenant' && profile && (
+        <CovenantPage
+          logoUrl={settings.logoUrl}
+          onAccept={handleAcceptCovenant}
+          onLogout={() => void handleLogout()}
+        />
+      )}
+
+      {view === 'workspace' && profile && (
+        <MainWorkspace
+          profile={profile}
+          handle={handle}
+          settings={settings}
+          onProfileUpdated={(next) => setProfile(next)}
+          onEditFullProfile={() => setView('edit_profile')}
+          onOpenLegal={(tab) => setLegalModal(tab)}
+          onLogout={() => void handleLogout()}
+        />
+      )}
+
+      {authModal && (
+        <AuthModal
+          initialMode={authModal}
+          logoUrl={settings.logoUrl}
+          onClose={() => setAuthModal(null)}
+          onAuthenticated={handleAuthenticated}
+          onOpenLegal={(tab) => setLegalModal(tab)}
+        />
+      )}
+
+      {legalModal && (
+        <LegalModal
+          initialTab={legalModal}
+          settings={settings}
+          onClose={() => setLegalModal(null)}
+        />
+      )}
+    </ErrorBoundary>
+  );
+}

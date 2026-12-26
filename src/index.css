@@ -1,0 +1,218 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #111318;
+  --muted: #5f6470;
+  --brand: #0a63e0;
+  --brand-soft: #eef4fd;
+  --navy: #0b1a45;
+  --navy-deep: #050b1f;
+  --cyan: #35b6ff;
+  --gold: #d8b25a;
+  --gold-light: #f4d58a;
+  --surface: #f6f7f9;
+  --line: #e7e9ee;
+  --canvas: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 68px;
+  direction: rtl;
+}
+
+body {
+  font-family: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scroll Progress Bar */
+.mithaq-scroll-bar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: var(--brand);
+  z-index: 60;
+  transform-origin: right;
+  pointer-events: none;
+}
+
+/* Subtle Hero Sheen Gradient */
+.mithaq-sheen {
+  background: linear-gradient(100deg, #0a3fb0, #0a63e0, #35b6ff, #0a63e0);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mithaqSheen 5.5s linear infinite;
+}
+
+@keyframes mithaqSheen {
+  to {
+    background-position: -250% 0;
+  }
+}
+
+/* Gentle Float */
+.mithaq-float {
+  animation: mithaqFloat 6s ease-in-out infinite;
+}
+
+@keyframes mithaqFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+/* Calm Marquee */
+.mithaq-marq-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  animation: mithaqMarq 32s linear infinite;
+}
+
+@keyframes mithaqMarq {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.mithaq-spin-slow {
+  animation: mithaqSpin 24s linear infinite;
+}
+
+@keyframes mithaqSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Soft Enter */
+.mithaq-enter {
+  animation: mithaqEnter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes mithaqEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Primary Button Glint */
+.mithaq-btn-primary {
+  position: relative;
+  overflow: hidden;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+}
+
+.mithaq-btn-primary:hover {
+  transform: translateY(-1px);
+}
+
+.mithaq-btn-primary:active {
+  transform: scale(0.97);
+}
+
+.mithaq-btn-primary::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+  animation: mithaqGlint 3.8s infinite;
+  pointer-events: none;
+}
+
+@keyframes mithaqGlint {
+  from {
+    left: -40%;
+  }
+  60%, to {
+    left: 130%;
+  }
+}
+
+/* Sticky Card Stack */
+.mithaq-stack-card {
+  position: sticky;
+  top: calc(76px + var(--card-idx, 0) * 18px);
+  transform-origin: top center;
+  transition: transform 150ms linear, filter 150ms linear;
+}
+
+/* Reveal on scroll */
+.mithaq-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mithaq-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Clean Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d5d9e2;
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #aeb5c4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mithaq-sheen,
+  .mithaq-float,
+  .mithaq-marq-track,
+  .mithaq-spin-slow,
+  .mithaq-enter,
+  .mithaq-btn-primary::after {
+    animation: none !important;
+  }
+  .mithaq-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .mithaq-stack-card {
+    transition: none !important;
+  }
+}

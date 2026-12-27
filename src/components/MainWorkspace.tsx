@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Bell,
+  CheckCircle2,
+  ChevronLeft,
+  Eye,
   Filter,
   HeartHandshake,
   HelpCircle,
@@ -13,6 +16,7 @@ import {
   Settings,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   User,
   UserX,
@@ -32,6 +36,8 @@ import {
   createReport,
   deleteOwnAccount,
   discoverProfiles,
+  formatPresence,
+  getProfileCardById,
   isCurrentAccountHandlePassword,
   listMyBlocks,
   listMyConversations,
@@ -46,6 +52,7 @@ import {
   sendMarriageRequest,
   subscribeMyNotifications,
   unblockUser,
+  updateMyPresence,
 } from '../lib/firebaseService.ts';
 import type {
   BlockRecord,
@@ -103,6 +110,10 @@ export const MainWorkspace: React.FC<Props> = ({
   const [loadingDiscover, setLoadingDiscover] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [selectedCard, setSelectedCard] = useState<PublicProfileCard | null>(null);
+  const [selectedCardFocusFeatures, setSelectedCardFocusFeatures] = useState(false);
+  const [selectedCardFeatureReqId, setSelectedCardFeatureReqId] = useState<string | undefined>(undefined);
+  const [loadingProfileId, setLoadingProfileId] = useState<string | null>(null);
+  const [presenceTick, setPresenceTick] = useState(0);
 
   // Filters
   const [filters, setFilters] = useState({
@@ -147,6 +158,53 @@ export const MainWorkspace: React.FC<Props> = ({
     });
     return () => unsub();
   }, [profile.id]);
+
+  // Live Presence heartbeat (quota-friendly: 60s interval only while tab is visible)
+  useEffect(() => {
+    void updateMyPresence(true, true);
+    const onVisibility = () => {
+      void updateMyPresence(document.visibilityState === 'visible', true);
+    };
+    const onPageHide = () => {
+      void updateMyPresence(false, true);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    const hb = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void updateMyPresence(true);
+      }
+      setPresenceTick((t) => t + 1);
+    }, 60_000);
+    const uiTick = window.setInterval(() => setPresenceTick((t) => t + 1), 20_000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.clearInterval(hb);
+      window.clearInterval(uiTick);
+    };
+  }, [profile.id]);
+
+  const openUserProfile = async (
+    targetUserId: string,
+    opts?: { focusFeatures?: boolean; pendingFeatureRequestId?: string }
+  ) => {
+    setLoadingProfileId(targetUserId);
+    try {
+      const card = await getProfileCardById(profile, targetUserId);
+      if (!card) {
+        showToast('err', 'تعذر تحميل هذا الملف حالياً (ربما أخفاه صاحبه).');
+        return;
+      }
+      setSelectedCardFocusFeatures(Boolean(opts?.focusFeatures));
+      setSelectedCardFeatureReqId(opts?.pendingFeatureRequestId);
+      setSelectedCard(card);
+    } catch {
+      showToast('err', 'تعذر تحميل تفاصيل الملف.');
+    } finally {
+      setLoadingProfileId(null);
+    }
+  };
 
   const loadDiscover = useCallback(
     async (targetPage = page) => {
@@ -246,6 +304,11 @@ export const MainWorkspace: React.FC<Props> = ({
   const governorates = settings.governorates?.length ? settings.governorates : IRAQI_GOVERNORATES;
   const religions = settings.religions?.length ? settings.religions : RELIGIONS;
   const educations = settings.educationLevels?.length ? settings.educationLevels : EDUCATION_LEVELS;
+  const incomingFeaturePending = featureReqs.filter((f) => f.targetId === profile.id && f.status === 'pending');
+  const approvedFeaturesForMe = featureReqs.filter((f) => f.requesterId === profile.id && f.status === 'approved');
+  const approvedFeaturesByMe = featureReqs.filter((f) => f.targetId === profile.id && f.status === 'approved');
+  const sentFeatureOther = featureReqs.filter((f) => f.requesterId === profile.id && f.status !== 'approved');
+  void presenceTick;
 
   return (
     <div className="min-h-screen bg-[#f6f7f9] flex flex-col">
@@ -774,24 +837,58 @@ export const MainWorkspace: React.FC<Props> = ({
             <div className="max-w-3xl space-y-6">
               <h1 className="text-2xl font-bold">طلبات الزواج والملامح</h1>
 
-              <div className="bg-white rounded-[28px] border border-[#e7e9ee] p-6 space-y-4">
-                <h2 className="font-bold text-base">طلبات التعارف الواردة</h2>
+              {/* 1. Incoming Marriage Requests with full profile preview before decision */}
+              <div className="bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold text-base">طلبات التعارف الواردة</h2>
+                  {pendingIncomingCount > 0 && (
+                    <span className="text-xs font-bold text-[#0a63e0] tabular-nums">
+                      {pendingIncomingCount} بانتظار قرارك
+                    </span>
+                  )}
+                </div>
                 {incomingReqs.length === 0 ? (
                   <p className="text-sm text-[#5f6470]">لا توجد طلبات واردة حالياً.</p>
                 ) : (
                   incomingReqs.map((r) => (
-                    <div key={r.id} className="p-4 rounded-2xl bg-[#f6f7f9] flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <UnifiedAvatar gender={r.fromUser?.gender || 'male'} size={44} />
-                        <div>
-                          <div className="font-bold text-sm">{r.fromUser?.displayName || 'مستخدم'}</div>
-                          <div className="text-xs text-[#5f6470]">
-                            {r.fromUser?.age} سنة · {r.fromUser?.governorate} · {r.fromUser?.education}
+                    <div key={r.id} className="p-4 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee] space-y-3">
+                      <div className="flex items-start gap-3">
+                        <UnifiedAvatar gender={r.fromUser?.gender || 'male'} size={48} />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="font-bold text-[15px] text-[#111318]">
+                            {r.fromUser?.displayName || 'مستخدم'}
                           </div>
-                          {r.note && <p className="text-xs text-[#383c47] mt-1">“{r.note}”</p>}
+                          <div className="text-xs text-[#5f6470] leading-6">
+                            {r.fromUser?.age} سنة · {r.fromUser?.governorate}
+                            {r.fromUser?.maritalStatus ? ` · ${r.fromUser.maritalStatus}` : ''}
+                            {r.fromUser?.education ? ` · ${r.fromUser.education}` : ''}
+                            {r.fromUser?.occupation ? ` · ${r.fromUser.occupation}` : ''}
+                            {r.fromUser?.heightCm ? ` · ${r.fromUser.heightCm} سم` : ''}
+                          </div>
+                          {r.fromUser?.summaryNote && (
+                            <p className="text-xs text-[#383c47] leading-6 line-clamp-2">
+                              {r.fromUser.summaryNote}
+                            </p>
+                          )}
+                          {r.note && (
+                            <p className="text-xs text-[#0b1a45] bg-[#eef4fd] rounded-xl px-3 py-2 leading-6">
+                              رسالة التعريف: “{r.note}”
+                            </p>
+                          )}
                         </div>
                       </div>
-                      <div className="flex gap-2">
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={loadingProfileId === r.fromUserId}
+                          onClick={() => void openUserProfile(r.fromUserId)}
+                          className="px-4 py-2 rounded-full bg-white border border-[#cfe0fa] text-[#0a63e0] text-xs font-semibold flex items-center gap-1.5 hover:bg-[#eef4fd] cursor-pointer disabled:opacity-50"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{loadingProfileId === r.fromUserId ? 'جاري التحميل...' : 'معاينة الملف الكامل'}</span>
+                        </button>
+
                         {r.status === 'pending' ? (
                           <>
                             <button
@@ -813,7 +910,7 @@ export const MainWorkspace: React.FC<Props> = ({
                                 showToast('ok', 'تم الرد بالاعتذار.');
                                 await loadSecondaryData();
                               }}
-                              className="px-4 py-2 rounded-full bg-white border border-[#e7e9ee] text-xs font-medium cursor-pointer"
+                              className="px-4 py-2 rounded-full bg-white border border-[#e7e9ee] text-xs font-medium text-[#5f6470] cursor-pointer"
                             >
                               رفض
                             </button>
@@ -827,7 +924,7 @@ export const MainWorkspace: React.FC<Props> = ({
                             فتح المحادثة
                           </button>
                         ) : (
-                          <span className="text-xs text-[#5f6470]">
+                          <span className="text-xs text-[#5f6470] px-2">
                             {r.status === 'rejected' ? 'مرفوض' : 'ملغي'}
                           </span>
                         )}
@@ -837,63 +934,198 @@ export const MainWorkspace: React.FC<Props> = ({
                 )}
               </div>
 
-              <div className="bg-white rounded-[28px] border border-[#e7e9ee] p-6 space-y-4">
-                <h2 className="font-bold text-base">طلبات معرفة الملامح</h2>
-                {featureReqs.filter((f) => f.targetId === profile.id).length === 0 ? (
-                  <p className="text-sm text-[#5f6470]">لا توجد طلبات للاطلاع على وصف الملامح حالياً.</p>
-                ) : (
-                  featureReqs
-                    .filter((f) => f.targetId === profile.id)
-                    .map((fr) => (
-                      <div key={fr.id} className="p-4 rounded-2xl bg-[#f6f7f9] flex items-center justify-between gap-3">
-                        <div className="text-sm">
-                          <strong>{fr.requesterName}</strong> مهتم بمعرفة وصف الملامح المحايد الخاص بك.
-                        </div>
-                        {fr.status === 'pending' ? (
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await respondToFeatureRequest(fr.id, 'approved');
-                                showToast('ok', 'تمت الموافقة على عرض الملامح لهذا المستخدم.');
-                                await loadSecondaryData();
-                              }}
-                              className="px-4 py-1.5 rounded-full bg-[#0a63e0] text-white text-xs cursor-pointer"
-                            >
-                              موافقة
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await respondToFeatureRequest(fr.id, 'rejected');
-                                await loadSecondaryData();
-                              }}
-                              className="px-4 py-1.5 rounded-full bg-white border border-[#e7e9ee] text-xs cursor-pointer"
-                            >
-                              رفض
-                            </button>
+              {/* 2. Feature Reveal Requests — Clear 3-part layout */}
+              <div className="bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-5">
+                <h2 className="font-bold text-base flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#0a63e0]" />
+                  <span>طلبات معرفة الملامح</span>
+                </h2>
+
+                {/* 2a: Incoming pending feature requests (preview requester BEFORE approving!) */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold text-[#5f6470]">طلبات واردة بانتظار موافقتك</h3>
+                  {incomingFeaturePending.length === 0 ? (
+                    <p className="text-sm text-[#5f6470]">لا توجد طلبات جديدة بانتظار ردك حالياً.</p>
+                  ) : (
+                    incomingFeaturePending.map((fr) => (
+                      <div key={fr.id} className="p-4 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee] space-y-3">
+                        <div className="flex items-start gap-3">
+                          <UnifiedAvatar gender={fr.requesterPreview?.gender || 'male'} size={44} />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="text-sm text-[#111318]">
+                              <strong>{fr.requesterPreview?.displayName || fr.requesterName}</strong> مهتم بمعرفة وصف الملامح المحايد الخاص بك.
+                            </div>
+                            {fr.requesterPreview && (
+                              <div className="text-xs text-[#5f6470] leading-6">
+                                {fr.requesterPreview.age} سنة · {fr.requesterPreview.governorate}
+                                {fr.requesterPreview.maritalStatus ? ` · ${fr.requesterPreview.maritalStatus}` : ''}
+                                {fr.requesterPreview.education ? ` · ${fr.requesterPreview.education}` : ''}
+                                {fr.requesterPreview.occupation ? ` · ${fr.requesterPreview.occupation}` : ''}
+                              </div>
+                            )}
                           </div>
-                        ) : (
-                          <span className="text-xs text-[#5f6470]">
-                            {fr.status === 'approved' ? 'تمت الموافقة' : 'مرفوض'}
-                          </span>
-                        )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={loadingProfileId === fr.requesterId}
+                            onClick={() =>
+                              void openUserProfile(fr.requesterId, { pendingFeatureRequestId: fr.id })
+                            }
+                            className="px-4 py-2 rounded-full bg-white border border-[#cfe0fa] text-[#0a63e0] text-xs font-semibold flex items-center gap-1.5 hover:bg-[#eef4fd] cursor-pointer disabled:opacity-50"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{loadingProfileId === fr.requesterId ? 'جاري التحميل...' : 'معاينة الملف قبل القرار'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await respondToFeatureRequest(fr.id, 'approved');
+                              showToast('ok', 'تمت الموافقة! أصبحت ملامحك متاحة لهذا العضو.');
+                              await loadSecondaryData();
+                            }}
+                            className="px-4 py-2 rounded-full bg-[#0a63e0] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            موافقة
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await respondToFeatureRequest(fr.id, 'rejected');
+                              showToast('ok', 'تم رفض الطلب.');
+                              await loadSecondaryData();
+                            }}
+                            className="px-4 py-2 rounded-full bg-white border border-[#e7e9ee] text-xs text-[#5f6470] cursor-pointer"
+                          >
+                            رفض
+                          </button>
+                        </div>
                       </div>
                     ))
+                  )}
+                </div>
+
+                {/* 2b: Approved features ready to VIEW! */}
+                {(approvedFeaturesForMe.length > 0 || approvedFeaturesByMe.length > 0) && (
+                  <div className="space-y-3 pt-4 border-t border-[#e7e9ee]">
+                    <h3 className="text-xs font-bold text-[#15803d] flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>الملامح الموافق عليها (مكان العرض المباشر)</span>
+                    </h3>
+
+                    {approvedFeaturesForMe.map((fr) => (
+                      <div key={fr.id} className="p-4 rounded-2xl bg-[#f0fdf4] border border-[#bbf7d0] flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <UnifiedAvatar gender={fr.targetPreview?.gender || 'female'} size={42} />
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-[#111318] truncate">
+                              {fr.targetPreview?.displayName || fr.targetName}
+                            </div>
+                            <div className="text-xs text-[#166534]">
+                              تمت الموافقة — يمكنك الآن مشاهدة وصف الملامح الكامل
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={loadingProfileId === fr.targetId}
+                          onClick={() => void openUserProfile(fr.targetId, { focusFeatures: true })}
+                          className="px-4 py-2 rounded-full bg-[#0a63e0] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{loadingProfileId === fr.targetId ? 'جاري الفتح...' : 'مشاهدة الملامح الآن'}</span>
+                        </button>
+                      </div>
+                    ))}
+
+                    {approvedFeaturesByMe.map((fr) => (
+                      <div key={fr.id} className="p-4 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee] flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <UnifiedAvatar gender={fr.requesterPreview?.gender || 'male'} size={42} />
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-[#111318] truncate">
+                              {fr.requesterPreview?.displayName || fr.requesterName}
+                            </div>
+                            <div className="text-xs text-[#5f6470]">
+                              وافقت على عرض ملامحك لهذا العضو
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={loadingProfileId === fr.requesterId}
+                          onClick={() => void openUserProfile(fr.requesterId)}
+                          className="px-4 py-2 rounded-full bg-white border border-[#e7e9ee] text-[#111318] text-xs font-medium cursor-pointer disabled:opacity-50"
+                        >
+                          عرض ملفه
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* 2c: My pending / rejected feature requests */}
+                {sentFeatureOther.length > 0 && (
+                  <div className="space-y-2.5 pt-4 border-t border-[#e7e9ee]">
+                    <h3 className="text-xs font-bold text-[#5f6470]">طلبات ملامح أرسلتها</h3>
+                    {sentFeatureOther.map((fr) => (
+                      <div key={fr.id} className="p-3.5 rounded-2xl bg-[#f6f7f9] flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <span className="truncate font-medium">
+                          {fr.targetPreview?.displayName || fr.targetName}
+                          {fr.targetPreview?.governorate ? ` · ${fr.targetPreview.governorate}` : ''}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-xs text-[#5f6470]">
+                            {fr.status === 'pending' ? 'بانتظار الموافقة' : 'مرفوض'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void openUserProfile(fr.targetId)}
+                            className="text-xs font-semibold text-[#0a63e0] cursor-pointer"
+                          >
+                            عرض الملف
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
 
-              <div className="bg-white rounded-[28px] border border-[#e7e9ee] p-6 space-y-3">
-                <h2 className="font-bold text-base">الطلبات التي أرسلتها</h2>
+              {/* 3. Outgoing Marriage Requests */}
+              <div className="bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-3">
+                <h2 className="font-bold text-base">طلبات التعارف التي أرسلتها</h2>
                 {outgoingReqs.length === 0 ? (
                   <p className="text-sm text-[#5f6470]">لم ترسل أي طلبات تعارف بعد.</p>
                 ) : (
                   outgoingReqs.map((r) => (
-                    <div key={r.id} className="p-3.5 rounded-2xl bg-[#f6f7f9] flex items-center justify-between text-sm">
-                      <span>{r.toUser?.displayName || 'مستخدم'} · {r.toUser?.governorate}</span>
-                      <span className="text-xs text-[#5f6470]">
-                        {r.status === 'pending' ? 'بانتظار الرد' : r.status === 'accepted' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'ملغي'}
-                      </span>
+                    <div key={r.id} className="p-3.5 rounded-2xl bg-[#f6f7f9] flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#111318] truncate">
+                          {r.toUser?.displayName || 'مستخدم'} · {r.toUser?.governorate}
+                        </div>
+                        <div className="text-xs text-[#5f6470]">
+                          {r.status === 'pending' ? 'بانتظار الرد' : r.status === 'accepted' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'ملغي'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void openUserProfile(r.toUserId)}
+                          className="px-3 py-1.5 rounded-full bg-white border border-[#e7e9ee] text-xs font-medium cursor-pointer"
+                        >
+                          عرض الملف
+                        </button>
+                        {r.status === 'accepted' && r.conversationId && (
+                          <button
+                            type="button"
+                            onClick={() => void openChatById(r.conversationId!)}
+                            className="px-3.5 py-1.5 rounded-full bg-[#eef4fd] text-[#0a63e0] text-xs font-semibold cursor-pointer"
+                          >
+                            فتح المحادثة
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))
                 )}
@@ -901,55 +1133,94 @@ export const MainWorkspace: React.FC<Props> = ({
             </div>
           )}
 
-          {/* ---------- INBOX ---------- */}
+          {/* ---------- INBOX (Layer 1: Strictly Clean Conversations List Only) ---------- */}
           {section === 'inbox' && (
-            <div className="max-w-3xl space-y-4">
-              <h1 className="text-2xl font-bold">صندوق الوارد والمحادثات</h1>
-              <div className="bg-white rounded-[28px] border border-[#e7e9ee] divide-y divide-[#e7e9ee] overflow-hidden">
+            <div className="max-w-2xl mx-auto space-y-4">
+              <div className="flex items-center justify-between">
+                <h1 className="text-2xl font-bold">المحادثات</h1>
+                <span className="text-xs text-[#5f6470] tabular-nums">{conversations.length} محادثة</span>
+              </div>
+              <div className="bg-white rounded-[28px] border border-[#e7e9ee] divide-y divide-[#eef1f5] overflow-hidden">
                 {conversations.length === 0 ? (
-                  <div className="p-12 text-center text-sm text-[#5f6470]">
-                    لا توجد محادثات مفتوحة حالياً. تبدأ المحادثة فقط بعد قبول طلب التعارف الجاد.
+                  <div className="p-12 text-center space-y-2">
+                    <p className="text-sm font-semibold text-[#111318]">لا توجد محادثات مفتوحة حالياً</p>
+                    <p className="text-xs text-[#5f6470] leading-6">
+                      تبدأ المحادثة الخاصة فقط بعد قبول طلب التعارف الجاد من الطرف الثاني.
+                    </p>
                   </div>
                 ) : (
-                  conversations.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveConv(c);
-                        setSection('chat');
-                      }}
-                      className="w-full p-4 flex items-center justify-between gap-3 hover:bg-[#f6f7f9] text-right transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <UnifiedAvatar gender={c.otherUser?.gender || 'male'} size={46} />
-                        <div className="min-w-0">
-                          <div className="font-bold text-sm text-[#111318] truncate">
-                            {c.otherUser?.displayName}
+                  conversations.map((c) => {
+                    const p = formatPresence(c.otherUser?.isOnline, c.otherUser?.lastSeenAt);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveConv(c);
+                          setSection('chat');
+                        }}
+                        className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#f6f7f9] active:bg-[#eef4fd]/60 text-right transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="relative shrink-0">
+                            <UnifiedAvatar gender={c.otherUser?.gender || 'male'} size={50} />
+                            {p.isNowOnline && (
+                              <span
+                                className="absolute bottom-0 left-0 w-3.5 h-3.5 rounded-full bg-[#16a34a] border-2 border-white"
+                                aria-hidden="true"
+                              />
+                            )}
                           </div>
-                          <div className="text-xs text-[#5f6470] truncate">{c.lastMessagePreview}</div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[15px] text-[#111318] truncate">
+                                {c.otherUser?.displayName || 'محادثة خاصة'}
+                              </span>
+                              <span className="text-[11px] text-[#868e9c] tabular-nums shrink-0">
+                                {c.lastMessageAt
+                                  ? new Date(c.lastMessageAt).toLocaleTimeString('ar-IQ', {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })
+                                  : ''}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 mt-0.5">
+                              <span className="text-xs text-[#5f6470] truncate">
+                                {c.lastMessagePreview || 'بدأت محادثة رسمية جديدة'}
+                              </span>
+                              <span
+                                className={`text-[10px] shrink-0 ${
+                                  c.status !== 'active'
+                                    ? 'text-[#868e9c]'
+                                    : p.isNowOnline
+                                      ? 'text-[#16a34a] font-semibold'
+                                      : 'text-[#868e9c]'
+                                }`}
+                              >
+                                {c.status !== 'active' ? 'مغلقة' : p.isNowOnline ? 'متصل الآن' : ''}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                      <div className="text-left shrink-0 text-[11px] text-[#5f6470]">
-                        {c.status === 'active' ? 'نشطة' : 'مغلقة'}
-                      </div>
-                    </button>
-                  ))
+                        <ChevronLeft className="w-4 h-4 text-[#adb4c2] shrink-0" />
+                      </button>
+                    );
+                  })
                 )}
               </div>
             </div>
           )}
 
-          {/* ---------- ACTIVE CHAT ---------- */}
+          {/* ---------- ACTIVE CHAT (Layer 2: Full-Screen WhatsApp View) ---------- */}
           {section === 'chat' && activeConv && (
-            <div className="max-w-4xl">
-              <ChatView
-                conversation={activeConv}
-                currentUserId={profile.id}
-                onBack={() => navTo('inbox')}
-                onConversationClosed={() => void loadSecondaryData()}
-              />
-            </div>
+            <ChatView
+              conversation={activeConv}
+              currentUserId={profile.id}
+              onBack={() => navTo('inbox')}
+              onViewProfile={(userId) => void openUserProfile(userId)}
+              onConversationClosed={() => void loadSecondaryData()}
+            />
           )}
 
           {/* ---------- NOTIFICATIONS & ADMIN MESSAGES ---------- */}
@@ -1173,14 +1444,42 @@ export const MainWorkspace: React.FC<Props> = ({
         <ProfileDetailModal
           card={selectedCard}
           noseShapes={settings.noseShapes}
-          onClose={() => setSelectedCard(null)}
+          focusFeatures={selectedCardFocusFeatures}
+          pendingFeatureRequestId={selectedCardFeatureReqId}
+          onClose={() => {
+            setSelectedCard(null);
+            setSelectedCardFocusFeatures(false);
+            setSelectedCardFeatureReqId(undefined);
+          }}
           onSendMarriageRequest={async (toUserId, note) => {
             await sendMarriageRequest(toUserId, note);
             await Promise.all([loadDiscover(page), loadSecondaryData()]);
           }}
           onRequestFeatures={async (targetId) => {
             await requestFeatureView(targetId, profile.displayName, selectedCard.displayName);
-            await loadDiscover(page);
+            await Promise.all([loadDiscover(page), loadSecondaryData()]);
+          }}
+          onRespondMarriageRequest={async (reqId, status) => {
+            const res = await respondToMarriageRequest(reqId, status);
+            await loadSecondaryData();
+            if (status === 'accepted' && res.conversationId) {
+              showToast('ok', 'تم القبول وفتح المحادثة الخاصة.');
+              void openChatById(res.conversationId);
+            } else {
+              showToast('ok', 'تم الرد بالاعتذار.');
+              setSelectedCard(null);
+            }
+          }}
+          onRespondFeatureRequest={async (reqId, status) => {
+            await respondToFeatureRequest(reqId, status);
+            await loadSecondaryData();
+            setSelectedCardFeatureReqId(undefined);
+            showToast(
+              'ok',
+              status === 'approved'
+                ? 'تمت الموافقة! أصبحت ملامحك متاحة لهذا العضو.'
+                : 'تم رفض طلب معرفة الملامح.'
+            );
           }}
           onOpenChat={(convId) => void openChatById(convId)}
           onBlock={async (targetId) => {

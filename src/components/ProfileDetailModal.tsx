@@ -1,15 +1,28 @@
-import React, { useState } from 'react';
-import { Ban, Flag, HeartHandshake, MessageSquareText, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Ban,
+  CheckCircle2,
+  Flag,
+  HeartHandshake,
+  MessageSquareText,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { DEFAULT_NOSE_SHAPES, NO_PHOTOS_QUOTE, SKIN_TONES } from '../../shared/constants.ts';
 import type { NoseShape, PublicProfileCard } from '../../shared/types.ts';
+import { formatPresence } from '../lib/firebaseService.ts';
 import { FeatureIllustration, UnifiedAvatar } from './Avatars.tsx';
 
 interface Props {
   card: PublicProfileCard;
   noseShapes?: NoseShape[];
+  focusFeatures?: boolean;
+  pendingFeatureRequestId?: string;
   onClose: () => void;
   onSendMarriageRequest: (toUserId: string, note: string) => Promise<void>;
   onRequestFeatures: (targetId: string) => Promise<void>;
+  onRespondMarriageRequest?: (requestId: string, status: 'accepted' | 'rejected') => Promise<void>;
+  onRespondFeatureRequest?: (requestId: string, status: 'approved' | 'rejected') => Promise<void>;
   onOpenChat: (conversationId: string) => void;
   onBlock: (targetId: string) => Promise<void>;
   onReport: (targetId: string, reason: string) => Promise<void>;
@@ -35,9 +48,13 @@ const MeterRow: React.FC<{ label: string; value: number }> = ({ label, value }) 
 export const ProfileDetailModal: React.FC<Props> = ({
   card,
   noseShapes = DEFAULT_NOSE_SHAPES,
+  focusFeatures = false,
+  pendingFeatureRequestId,
   onClose,
   onSendMarriageRequest,
   onRequestFeatures,
+  onRespondMarriageRequest,
+  onRespondFeatureRequest,
   onOpenChat,
   onBlock,
   onReport,
@@ -48,8 +65,18 @@ export const ProfileDetailModal: React.FC<Props> = ({
   const [reportReason, setReportReason] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const featuresSectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (focusFeatures && featuresSectionRef.current) {
+      setTimeout(() => {
+        featuresSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+  }, [focusFeatures]);
 
   const c = card.compatibility;
+  const presence = formatPresence(card.isOnline, card.lastSeenAt);
   const noseObj = card.features
     ? noseShapes.find((n) => n.id === card.features?.noseShapeId)
     : undefined;
@@ -77,6 +104,40 @@ export const ProfileDetailModal: React.FC<Props> = ({
     }
   };
 
+  const handleRespondMarriage = async (status: 'accepted' | 'rejected') => {
+    if (!card.marriageRequestId || !onRespondMarriageRequest) return;
+    setError('');
+    setSending(true);
+    try {
+      await onRespondMarriageRequest(card.marriageRequestId, status);
+      if (status === 'rejected') {
+        setFeedback('تم الرد بالاعتذار.');
+      }
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleRespondFeature = async (status: 'approved' | 'rejected') => {
+    if (!pendingFeatureRequestId || !onRespondFeatureRequest) return;
+    setError('');
+    setSending(true);
+    try {
+      await onRespondFeatureRequest(pendingFeatureRequestId, status);
+      setFeedback(
+        status === 'approved'
+          ? 'تمت الموافقة على عرض ملامحك لهذا العضو.'
+          : 'تم رفض طلب معرفة الملامح.'
+      );
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
   const handleReportSubmit = async () => {
     if (reportReason.trim().length < 3) return;
     setError('');
@@ -91,29 +152,41 @@ export const ProfileDetailModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#111318]/55 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="mithaq-enter w-full max-w-2xl max-h-[90vh] flex flex-col bg-white rounded-[32px] border border-[#e7e9ee] overflow-hidden my-auto">
+    <div className="fixed inset-0 z-[60] bg-[#111318]/55 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+      <div className="mithaq-enter w-full sm:max-w-2xl max-h-[94dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-[30px] sm:rounded-[32px] border border-[#e7e9ee] overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-5 border-b border-[#e7e9ee] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <UnifiedAvatar gender={card.gender} size={56} />
+        <div className="px-5 py-4 border-b border-[#e7e9ee] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative shrink-0">
+              <UnifiedAvatar gender={card.gender} size={52} />
+              {presence.isNowOnline && (
+                <span
+                  className="absolute bottom-0 left-0 w-3.5 h-3.5 rounded-full bg-[#16a34a] border-2 border-white"
+                  aria-hidden="true"
+                />
+              )}
+            </div>
             <div className="min-w-0">
-              <h2 className="text-xl font-bold text-[#111318] truncate">{card.displayName}</h2>
-              <p className="text-xs text-[#5f6470] mt-0.5 tabular-nums">
-                {card.age} سنة · {card.governorate} · {card.maritalStatus} · {card.education}
+              <h2 className="text-lg sm:text-xl font-bold text-[#111318] truncate">{card.displayName}</h2>
+              <p className="text-xs text-[#5f6470] mt-0.5 tabular-nums truncate">
+                {card.age} سنة · {card.governorate} · {card.maritalStatus}
+              </p>
+              <p className={`text-[11px] mt-0.5 ${presence.isNowOnline ? 'text-[#16a34a] font-semibold' : 'text-[#5f6470]'}`}>
+                {presence.label}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-[#f6f7f9] grid place-items-center text-[#5f6470] cursor-pointer"
+            aria-label="إغلاق"
+            className="w-9 h-9 rounded-full bg-[#f6f7f9] grid place-items-center text-[#5f6470] shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-6">
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
           {feedback && (
             <div className="p-3 rounded-2xl bg-[#f0fdf4] border border-[#bbf7d0] text-[#166534] text-sm">
               {feedback}
@@ -125,129 +198,75 @@ export const ProfileDetailModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Mutual Compatibility Breakdown */}
-          <div className="p-5 rounded-3xl bg-[#f6f7f9] border border-[#e7e9ee] space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-base text-[#111318]">تحليل التوافق المتبادل</h3>
-                <p className="text-[11px] text-[#5f6470] mt-0.5">
-                  مناسبتك له: {c.aToB}% · مناسبته لك: {c.bToA}%
-                </p>
+          {/* Direct Action Banner for Pending Incoming Feature Request */}
+          {pendingFeatureRequestId && onRespondFeatureRequest && (
+            <div className="p-4 rounded-2xl bg-[#eef4fd] border border-[#cfe0fa] space-y-3">
+              <div className="text-sm font-bold text-[#0b1a45] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#0a63e0] shrink-0" />
+                <span>طلب هذا العضو معرفة وصف ملامحك المحايد — يمكنك مراجعة معلوماته أعلاه وأدناه قبل القرار.</span>
               </div>
-              <div className="text-left">
-                <div className="text-3xl font-bold text-[#0a63e0] tabular-nums">{c.overall}%</div>
-                <div className="text-[11px] text-[#5f6470]">التوافق العام</div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void handleRespondFeature('approved')}
+                  className="flex-1 min-w-[120px] py-2.5 rounded-full bg-[#0a63e0] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  موافقة على عرض ملامحي
+                </button>
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void handleRespondFeature('rejected')}
+                  className="px-5 py-2.5 rounded-full bg-white border border-[#dfe5ee] text-[#111318] text-xs font-medium cursor-pointer disabled:opacity-50"
+                >
+                  رفض الطلب
+                </button>
               </div>
-            </div>
-
-            {!c.meetsMandatory && (
-              <div className="p-3 rounded-xl bg-[#fffbeb] border border-[#fde68a] text-xs text-[#92400e]">
-                تنبيه: لم يتحقق شرط أساسي واحد أو أكثر ({c.mandatoryIssues.join('، ')}). لذا لا يُعرض الملف كتوافق كامل.
-              </div>
-            )}
-
-            <div className="grid sm:grid-cols-2 gap-3.5">
-              <MeterRow label="التوافق الفكري" value={c.intellectual} />
-              <MeterRow label="التوافق الاجتماعي" value={c.social} />
-              <MeterRow label="التوافق في نمط الحياة" value={c.lifestyle} />
-              <MeterRow label="التوافق في المواصفات" value={c.specs} />
-            </div>
-
-            {/* Reasons & Differences */}
-            <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-[#e7e9ee] text-xs leading-6">
-              <div>
-                <div className="font-bold text-[#15803d] mb-1">أسباب التوافق:</div>
-                {c.reasons.length > 0 ? (
-                  c.reasons.map((r, i) => <div key={i}>• {r}</div>)
-                ) : (
-                  <div className="text-[#5f6470]">يتم حساب التفاصيل بناءً على الملف.</div>
-                )}
-              </div>
-              <div>
-                <div className="font-bold text-[#b45309] mb-1">نقاط للاهتمام والحوار:</div>
-                {c.differences.length > 0 ? (
-                  c.differences.map((d, i) => <div key={i}>• {d}</div>)
-                ) : (
-                  <div className="text-[#5f6470]">لا توجد خلافات جوهرية مسجلة.</div>
-                )}
-              </div>
-            </div>
-
-            <p className="text-[11px] text-[#5f6470] pt-1">
-              نسبة التوافق هي نتيجة حسابية مبنية على البيانات المدخلة وليست ضماناً للتوافق الحقيقي أو تنبؤاً بنجاح الزواج.
-            </p>
-          </div>
-
-          {/* Core Info */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
-              <div className="text-[11px] text-[#5f6470]">العمل</div>
-              <div className="font-medium mt-0.5">{card.occupation}</div>
-            </div>
-            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
-              <div className="text-[11px] text-[#5f6470]">الطول</div>
-              <div className="font-medium mt-0.5 tabular-nums">{card.heightCm} سم</div>
-            </div>
-            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
-              <div className="text-[11px] text-[#5f6470]">الالتزام الديني</div>
-              <div className="font-medium mt-0.5">{card.religiosity}</div>
-            </div>
-            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
-              <div className="text-[11px] text-[#5f6470]">الديانة</div>
-              <div className="font-medium mt-0.5">{card.religion}</div>
-            </div>
-            {card.sect && (
-              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
-                <div className="text-[11px] text-[#5f6470]">المذهب (اختياري)</div>
-                <div className="font-medium mt-0.5">{card.sect}</div>
-              </div>
-            )}
-            {card.weightKg && (
-              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
-                <div className="text-[11px] text-[#5f6470]">الوزن</div>
-                <div className="font-medium mt-0.5 tabular-nums">{card.weightKg} كغم</div>
-              </div>
-            )}
-          </div>
-
-          {card.summaryNote && (
-            <div className="space-y-1.5">
-              <h4 className="font-bold text-sm text-[#111318]">نبذة عن التفكير والنظرة للزواج</h4>
-              <p className="text-sm text-[#383c47] leading-8 bg-[#f6f7f9] p-4 rounded-2xl">
-                {card.summaryNote}
-              </p>
             </div>
           )}
 
-          {card.hobbies.length > 0 && (
-            <div className="space-y-2">
-              <h4 className="font-bold text-sm text-[#111318]">الهوايات والاهتمامات</h4>
-              <p className="text-sm text-[#5f6470]">{card.hobbies.join(' · ')}</p>
+          {/* Consent-Gated Neutral Facial Features (elevated when focused/unlocked) */}
+          <div
+            ref={featuresSectionRef}
+            className={`p-5 rounded-3xl border space-y-4 ${
+              card.features
+                ? 'border-[#bbf7d0] bg-[#f7fdf9]'
+                : 'border-[#e7e9ee] bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h4 className="font-bold text-base text-[#111318]">وصف الملامح المحايد (بدون صور)</h4>
+              {card.features && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#15803d]">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    {card.featureRequestStatus === 'direct'
+                      ? 'متاح مباشرة'
+                      : 'متاح بعد الموافقة'}
+                  </span>
+                </span>
+              )}
             </div>
-          )}
-
-          {/* Consent-Gated Neutral Facial Features */}
-          <div className="p-5 rounded-3xl border border-[#e7e9ee] space-y-4">
-            <h4 className="font-bold text-base text-[#111318]">وصف الملامح المحايد (بدون صور)</h4>
             {card.features ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
-                <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
                   <FeatureIllustration type="eyes" value={card.features.eyeShape} />
                   <div className="font-medium mt-1">العيون: {card.features.eyeShape}</div>
                 </div>
-                <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
                   <FeatureIllustration type="eyebrows" value={card.features.eyebrowLength} />
                   <div className="font-medium mt-1">الحواجب: {card.features.eyebrowLength} / {card.features.eyebrowDensity}</div>
                 </div>
-                <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
                   <FeatureIllustration type="nose" value={card.features.noseShapeId} noseShape={noseObj} />
                   <div className="font-medium mt-1">{noseObj?.label || 'أنف متناسق'}</div>
                 </div>
-                <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
                   <FeatureIllustration type="smile" value={card.features.smileType} skinToneIndex={card.features.skinToneIndex} />
                   <div className="font-medium mt-1">{card.features.smileType}</div>
                 </div>
-                <div className="p-3 rounded-2xl bg-[#f6f7f9] flex flex-col items-center justify-center">
+                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee] flex flex-col items-center justify-center">
                   <div
                     className="w-10 h-10 rounded-full border border-black/10 mb-1.5"
                     style={{ backgroundColor: SKIN_TONES[card.features.skinToneIndex]?.hex || '#BA906F' }}
@@ -279,6 +298,106 @@ export const ProfileDetailModal: React.FC<Props> = ({
             </p>
           </div>
 
+          {/* Core Info */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+              <div className="text-[11px] text-[#5f6470]">العمل</div>
+              <div className="font-semibold mt-0.5">{card.occupation}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+              <div className="text-[11px] text-[#5f6470]">التحصيل الدراسي</div>
+              <div className="font-semibold mt-0.5">{card.education}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+              <div className="text-[11px] text-[#5f6470]">الطول</div>
+              <div className="font-semibold mt-0.5 tabular-nums">{card.heightCm} سم</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+              <div className="text-[11px] text-[#5f6470]">الالتزام الديني</div>
+              <div className="font-semibold mt-0.5">{card.religiosity}</div>
+            </div>
+            <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+              <div className="text-[11px] text-[#5f6470]">الديانة</div>
+              <div className="font-semibold mt-0.5">{card.religion}</div>
+            </div>
+            {card.sect && (
+              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="text-[11px] text-[#5f6470]">المذهب (اختياري)</div>
+                <div className="font-semibold mt-0.5">{card.sect}</div>
+              </div>
+            )}
+            {card.weightKg && (
+              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="text-[11px] text-[#5f6470]">الوزن</div>
+                <div className="font-semibold mt-0.5 tabular-nums">{card.weightKg} كغم</div>
+              </div>
+            )}
+          </div>
+
+          {card.summaryNote && (
+            <div className="space-y-1.5">
+              <h4 className="font-bold text-sm text-[#111318]">نبذة عن التفكير والنظرة للزواج</h4>
+              <p className="text-sm text-[#383c47] leading-8 bg-[#f6f7f9] p-4 rounded-2xl">
+                {card.summaryNote}
+              </p>
+            </div>
+          )}
+
+          {card.hobbies.length > 0 && (
+            <div className="space-y-2">
+              <h4 className="font-bold text-sm text-[#111318]">الهوايات والاهتمامات</h4>
+              <p className="text-sm text-[#5f6470]">{card.hobbies.join(' · ')}</p>
+            </div>
+          )}
+
+          {/* Mutual Compatibility Breakdown */}
+          <div className="p-5 rounded-3xl bg-[#f6f7f9] border border-[#e7e9ee] space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base text-[#111318]">تحليل التوافق المتبادل</h3>
+                <p className="text-[11px] text-[#5f6470] mt-0.5">
+                  مناسبتك له: {c.aToB}% · مناسبته لك: {c.bToA}%
+                </p>
+              </div>
+              <div className="text-left">
+                <div className="text-3xl font-bold text-[#0a63e0] tabular-nums">{c.overall}%</div>
+                <div className="text-[11px] text-[#5f6470]">التوافق العام</div>
+              </div>
+            </div>
+
+            {!c.meetsMandatory && (
+              <div className="p-3 rounded-xl bg-[#fffbeb] border border-[#fde68a] text-xs text-[#92400e]">
+                تنبيه: لم يتحقق شرط أساسي واحد أو أكثر ({c.mandatoryIssues.join('، ')}).
+              </div>
+            )}
+
+            <div className="grid sm:grid-cols-2 gap-3.5">
+              <MeterRow label="التوافق الفكري" value={c.intellectual} />
+              <MeterRow label="التوافق الاجتماعي" value={c.social} />
+              <MeterRow label="التوافق في نمط الحياة" value={c.lifestyle} />
+              <MeterRow label="التوافق في المواصفات" value={c.specs} />
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-[#e7e9ee] text-xs leading-6">
+              <div>
+                <div className="font-bold text-[#15803d] mb-1">أسباب التوافق:</div>
+                {c.reasons.length > 0 ? (
+                  c.reasons.map((r, i) => <div key={i}>• {r}</div>)
+                ) : (
+                  <div className="text-[#5f6470]">يتم حساب التفاصيل بناءً على الملف.</div>
+                )}
+              </div>
+              <div>
+                <div className="font-bold text-[#b45309] mb-1">نقاط للاهتمام والحوار:</div>
+                {c.differences.length > 0 ? (
+                  c.differences.map((d, i) => <div key={i}>• {d}</div>)
+                ) : (
+                  <div className="text-[#5f6470]">لا توجد خلافات جوهرية مسجلة.</div>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Marriage Request Action */}
           <div className="space-y-3 pt-2 border-t border-[#e7e9ee]">
             {card.marriageRequestStatus === 'accepted' && card.conversationId ? (
@@ -293,6 +412,25 @@ export const ProfileDetailModal: React.FC<Props> = ({
             ) : card.marriageRequestStatus === 'sent_pending' ? (
               <div className="p-3.5 rounded-2xl bg-[#eef4fd] text-[#0a63e0] text-sm text-center font-medium">
                 تم إرسال طلب التعارف الجاد وبانتظار رد الطرف الثاني
+              </div>
+            ) : card.marriageRequestStatus === 'received_pending' && card.marriageRequestId && onRespondMarriageRequest ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void handleRespondMarriage('accepted')}
+                  className="flex-1 min-w-[160px] py-3.5 rounded-full bg-[#0a63e0] text-white font-semibold text-sm cursor-pointer disabled:opacity-50"
+                >
+                  قبول وفتح محادثة
+                </button>
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void handleRespondMarriage('rejected')}
+                  className="px-6 py-3.5 rounded-full bg-[#f6f7f9] border border-[#e7e9ee] text-[#111318] font-medium text-sm cursor-pointer disabled:opacity-50"
+                >
+                  رفض
+                </button>
               </div>
             ) : card.marriageRequestStatus === 'received_pending' ? (
               <div className="p-3.5 rounded-2xl bg-[#fffbeb] text-[#92400e] text-sm text-center font-medium">

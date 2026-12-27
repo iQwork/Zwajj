@@ -54,6 +54,8 @@
         "hideSect": { "type": "boolean" },
         "covenantAccepted": { "type": "boolean" },
         "covenantAcceptedAt": { "type": "string", "maxLength": 64 },
+        "isOnline": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["active", "restricted", "suspended", "banned"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

@@ -103,6 +103,8 @@ export interface UserProfile {
   acceptingRequests: boolean;
   hideWeight: boolean;
   hideSect: boolean;
+  isOnline?: boolean;
+  lastSeenAt?: string;
   status: AccountStatus;
   createdAt: string;
   updatedAt: string;
@@ -131,6 +133,8 @@ export interface PublicProfileCard {
   marriageRequestStatus: 'none' | 'sent_pending' | 'received_pending' | 'accepted' | 'rejected';
   marriageRequestId?: string;
   conversationId?: string;
+  isOnline?: boolean;
+  lastSeenAt?: string;
 }
 
 export interface CompatibilityResult {
@@ -156,6 +160,20 @@ export interface MatchingWeights {
   physicalOptional: number;
 }
 
+export interface RequestUserPreview {
+  id: string;
+  displayName: string;
+  gender: Gender;
+  age: number;
+  governorate: string;
+  education: string;
+  occupation?: string;
+  maritalStatus?: string;
+  religiosity?: string;
+  heightCm?: number;
+  summaryNote?: string;
+}
+
 export interface MarriageRequest {
   id: string;
   fromUserId: string;
@@ -164,8 +182,8 @@ export interface MarriageRequest {
   status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
   createdAt: string;
   updatedAt: string;
-  fromUser?: { id: string; displayName: string; gender: Gender; age: number; governorate: string; education: string };
-  toUser?: { id: string; displayName: string; gender: Gender; age: number; governorate: string; education: string };
+  fromUser?: RequestUserPreview;
+  toUser?: RequestUserPreview;
   conversationId?: string;
 }
 
@@ -178,6 +196,8 @@ export interface FeatureRequest {
   updatedAt: string;
   requesterName?: string;
   targetName?: string;
+  requesterPreview?: RequestUserPreview;
+  targetPreview?: RequestUserPreview;
 }
 
 export interface Conversation {
@@ -188,7 +208,15 @@ export interface Conversation {
   status: 'active' | 'ended' | 'blocked';
   createdAt: string;
   updatedAt: string;
-  otherUser?: { id: string; displayName: string; gender: Gender; age: number; governorate: string };
+  otherUser?: {
+    id: string;
+    displayName: string;
+    gender: Gender;
+    age: number;
+    governorate: string;
+    isOnline?: boolean;
+    lastSeenAt?: string;
+  };
   lastMessageAt?: string;
   lastMessagePreview?: string;
   unreadCount?: number;

@@ -52,6 +52,7 @@ import type {
   PlatformSettings,
   PublicProfileCard,
   ReportRecord,
+  RequestUserPreview,
   UserProfile,
 } from '../../shared/types.ts';
 import { OperationType, auth, db, handleFirestoreError, signInAdminWithGoogle } from '../firebase.ts';
@@ -133,8 +134,18 @@ function mapAuthError(err: any): string {
   if (code === 'auth/requires-recent-login') {
     return 'لحماية حسابك، يرجى تسجيل الخروج والدخول مرة أخرى ثم إعادة المحاولة.';
   }
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    return `هذا النطاق (${host || 'الموقع'}) غير مضاف في النطاقات المسموحة داخل Firebase. افتح Firebase Console ← Authentication ← Settings ← Authorized domains وأضف ${host || 'iqwork.github.io'}.`;
+  }
   if (code === 'auth/network-request-failed') {
-    return 'تعذر الاتصال بخادم Firebase. تحقق من اتصال الإنترنت.';
+    return 'تعذر الاتصال بخادم Firebase (network-request-failed). تحقق من اتصال الإنترنت، أو عطّل مانع الإعلانات/Brave Shields مؤقتاً، أو جرّب شبكة أخرى أو فتح الرابط في Chrome/Safari خارج المتصفح الداخلي للتطبيقات.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'قام المتصفح بحظر نافذة تسجيل الدخول بـ Google. يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم المحاولة مرة أخرى.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'المتصفح يمنع تخزين بيانات الجلسة. يرجى تفعيل ملفات تعريف الارتباط أو فتح الموقع في Chrome أو Safari.';
   }
   if (code === 'auth/popup-closed-by-user') {
     return 'تم إغلاق نافذة تسجيل الدخول بـ Google قبل الإكمال.';
@@ -308,6 +319,8 @@ function docToUserProfile(
     acceptingRequests: profileData.acceptingRequests !== false,
     hideWeight: Boolean(profileData.hideWeight),
     hideSect: profileData.hideSect !== false,
+    isOnline: Boolean(profileData.isOnline),
+    lastSeenAt: profileData.lastSeenAt ? tsToIso(profileData.lastSeenAt) : undefined,
     status: profileData.status || 'active',
     createdAt: tsToIso(profileData.createdAt),
     updatedAt: tsToIso(profileData.updatedAt),
@@ -580,7 +593,236 @@ export async function loadCurrentUserSession(uid: string): Promise<{ profile: Us
 }
 
 export async function logoutCurrentUser(): Promise<void> {
+  try {
+    await updateMyPresence(false, true);
+  } catch {
+    // ignore on logout
+  }
   await signOut(auth);
+}
+
+// ---------- Live Presence (Quota-Friendly Throttled Heartbeat) ----------
+const PRESENCE_ONLINE_WINDOW_MS = 115_000;
+let lastPresenceWriteMs = 0;
+let lastPresenceState: boolean | null = null;
+
+export function formatPresence(
+  isOnline?: boolean,
+  lastSeenAt?: string
+): { label: string; isNowOnline: boolean } {
+  const now = Date.now();
+  const seenMs = lastSeenAt ? Date.parse(lastSeenAt) : 0;
+  const ageMs = seenMs && Number.isFinite(seenMs) ? Math.max(0, now - seenMs) : Number.POSITIVE_INFINITY;
+
+  if (isOnline && ageMs < PRESENCE_ONLINE_WINDOW_MS) {
+    return { label: 'متصل الآن', isNowOnline: true };
+  }
+  if (!Number.isFinite(ageMs)) {
+    return { label: 'غير متصل', isNowOnline: false };
+  }
+  const secs = Math.floor(ageMs / 1000);
+  if (secs < 60) return { label: 'آخر ظهور قبل ثوانٍ', isNowOnline: false };
+  const mins = Math.floor(secs / 60);
+  if (mins === 1) return { label: 'آخر ظهور قبل دقيقة', isNowOnline: false };
+  if (mins === 2) return { label: 'آخر ظهور قبل دقيقتين', isNowOnline: false };
+  if (mins <= 10) return { label: `آخر ظهور قبل ${mins} دقائق`, isNowOnline: false };
+  if (mins < 60) return { label: `آخر ظهور قبل ${mins} دقيقة`, isNowOnline: false };
+  const hrs = Math.floor(mins / 60);
+  if (hrs === 1) return { label: 'آخر ظهور قبل ساعة', isNowOnline: false };
+  if (hrs === 2) return { label: 'آخر ظهور قبل ساعتين', isNowOnline: false };
+  if (hrs <= 10) return { label: `آخر ظهور قبل ${hrs} ساعات`, isNowOnline: false };
+  if (hrs < 24) return { label: `آخر ظهور قبل ${hrs} ساعة`, isNowOnline: false };
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return { label: 'آخر ظهور أمس', isNowOnline: false };
+  if (days === 2) return { label: 'آخر ظهور قبل يومين', isNowOnline: false };
+  return { label: `آخر ظهور قبل ${days} أيام`, isNowOnline: false };
+}
+
+export async function updateMyPresence(isOnline: boolean, force = false): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const now = Date.now();
+  if (!force && lastPresenceState === isOnline && now - lastPresenceWriteMs < 45_000) {
+    return;
+  }
+  lastPresenceWriteMs = now;
+  lastPresenceState = isOnline;
+  try {
+    await updateDoc(doc(db, 'profiles', uid), {
+      isOnline,
+      lastSeenAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // ignore transient offline errors on presence heartbeat
+  }
+}
+
+export function subscribeUserPresence(
+  uid: string,
+  onData: (data: { isOnline: boolean; lastSeenAt?: string }) => void
+): () => void {
+  if (!uid) return () => {};
+  return onSnapshot(
+    doc(db, 'profiles', uid),
+    (snap) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+      onData({
+        isOnline: Boolean(d.isOnline),
+        lastSeenAt: d.lastSeenAt ? tsToIso(d.lastSeenAt) : undefined,
+      });
+    },
+    () => {}
+  );
+}
+
+function profileDocToPreview(id: string, pd: DocumentData): RequestUserPreview {
+  const gender: Gender = pd.gender === 'female' ? 'female' : 'male';
+  const summaryNote =
+    gender === 'male'
+      ? String(pd.maleDetails?.viewOnWomen || pd.maleDetails?.extraNote || '')
+      : String(pd.femaleDetails?.viewOnMarriage || pd.femaleDetails?.mindset || pd.femaleDetails?.extraNote || '');
+  return {
+    id,
+    displayName: String(pd.displayName || 'عضو'),
+    gender,
+    age: safeInt(pd.age, 18, 99, 25),
+    governorate: String(pd.governorate || ''),
+    education: String(pd.education || ''),
+    occupation: String(pd.occupation || ''),
+    maritalStatus: String(pd.maritalStatus || ''),
+    religiosity: String(pd.religiosity || ''),
+    heightCm: safeInt(pd.heightCm, 120, 230, gender === 'male' ? 175 : 162),
+    summaryNote,
+  };
+}
+
+/** Fetches a single full profile card with mutual compatibility & consent-gated features */
+export async function getProfileCardById(
+  me: UserProfile,
+  targetUid: string
+): Promise<PublicProfileCard | null> {
+  const uid = auth.currentUser?.uid;
+  if (!uid || !targetUid) return null;
+
+  let profSnap;
+  try {
+    profSnap = await getDoc(doc(db, 'profiles', targetUid));
+  } catch {
+    return null;
+  }
+  if (!profSnap.exists()) return null;
+
+  const settings = await getPublicSettings();
+  const other = docToUserProfile(targetUid, profSnap.data(), null);
+  const compatibility = computeMutualCompatibility(me, other, settings.weights);
+
+  const [inMrSnap, outMrSnap, featReqSnap] = await Promise.all([
+    getDocs(query(collection(db, 'marriage_requests'), where('fromUserId', '==', targetUid), where('toUserId', '==', uid), limit(5))).catch(() => null),
+    getDocs(query(collection(db, 'marriage_requests'), where('fromUserId', '==', uid), where('toUserId', '==', targetUid), limit(5))).catch(() => null),
+    getDoc(doc(db, 'feature_requests', `${uid}_${targetUid}`)).catch(() => null),
+  ]);
+
+  let marriageRequestStatus: PublicProfileCard['marriageRequestStatus'] = 'none';
+  let marriageRequestId: string | undefined;
+  let conversationId: string | undefined;
+
+  const inspectMrDocs = (docs: QueryDocumentSnapshot<DocumentData>[], dir: 'in' | 'out') => {
+    for (const d of docs) {
+      const r = d.data();
+      if (r.status === 'accepted') {
+        return {
+          status: 'accepted' as PublicProfileCard['marriageRequestStatus'],
+          id: d.id,
+          convId: r.conversationId ? String(r.conversationId) : undefined,
+        };
+      }
+      if (r.status === 'pending') {
+        return {
+          status: (dir === 'out' ? 'sent_pending' : 'received_pending') as PublicProfileCard['marriageRequestStatus'],
+          id: d.id,
+          convId: undefined,
+        };
+      }
+    }
+    return null;
+  };
+  const outMatch = outMrSnap ? inspectMrDocs(outMrSnap.docs, 'out') : null;
+  const inMatch = inMrSnap ? inspectMrDocs(inMrSnap.docs, 'in') : null;
+  const picked =
+    outMatch?.status === 'accepted'
+      ? outMatch
+      : inMatch?.status === 'accepted'
+        ? inMatch
+        : outMatch || inMatch;
+  if (picked) {
+    marriageRequestStatus = picked.status;
+    marriageRequestId = picked.id;
+    conversationId = picked.convId;
+  }
+
+  let featureRequestStatus: PublicProfileCard['featureRequestStatus'] = 'none';
+  if (featReqSnap && featReqSnap.exists()) {
+    const fs = featReqSnap.data().status;
+    if (fs === 'approved' || fs === 'pending' || fs === 'rejected') {
+      featureRequestStatus = fs;
+    }
+  }
+
+  let visibleFeatures: FacialFeatures | null = null;
+  try {
+    const featSnap = await getDoc(doc(db, 'features', targetUid));
+    if (featSnap.exists()) {
+      const fd = featSnap.data();
+      if (fd.allowDirectView && featureRequestStatus === 'none') {
+        featureRequestStatus = 'direct';
+      }
+      visibleFeatures = {
+        eyeShape: fd.eyeShape || 'متوسطة',
+        eyebrowLength: fd.eyebrowLength || 'متوسطة',
+        eyebrowDensity: fd.eyebrowDensity || 'متوسطة',
+        noseShapeId: fd.noseShapeId || 'nose_balanced',
+        smileType: fd.smileType || 'ابتسامة هادئة',
+        skinToneIndex: safeInt(fd.skinToneIndex, 0, 10, 5),
+        allowDirectView: Boolean(fd.allowDirectView),
+      };
+    }
+  } catch {
+    // rules denied — keep hidden until approved
+  }
+
+  const summaryNote =
+    other.gender === 'male'
+      ? other.maleDetails?.viewOnWomen || other.maleDetails?.extraNote || ''
+      : other.femaleDetails?.viewOnMarriage || other.femaleDetails?.mindset || other.femaleDetails?.extraNote || '';
+
+  return {
+    id: other.id,
+    displayName: other.displayName,
+    gender: other.gender,
+    age: other.age,
+    governorate: other.governorate,
+    maritalStatus: other.maritalStatus,
+    education: other.education,
+    occupation: other.occupation,
+    heightCm: other.heightCm,
+    weightKg: other.hideWeight ? undefined : other.weightKg,
+    religiosity: other.religiosity,
+    religion: other.religion,
+    sect: other.hideSect ? undefined : other.sect,
+    hobbies: other.hobbies,
+    acceptingRequests: other.acceptingRequests,
+    summaryNote,
+    compatibility,
+    featureRequestStatus,
+    features: visibleFeatures,
+    marriageRequestStatus,
+    marriageRequestId,
+    conversationId,
+    isOnline: other.isOnline,
+    lastSeenAt: other.lastSeenAt,
+  };
 }
 
 export async function saveUserProfile(next: UserProfile): Promise<UserProfile> {
@@ -830,6 +1072,8 @@ export async function discoverProfiles(
       marriageRequestStatus,
       marriageRequestId,
       conversationId,
+      isOnline: other.isOnline,
+      lastSeenAt: other.lastSeenAt,
     });
   }
 
@@ -893,21 +1137,13 @@ export async function listMyMarriageRequests(): Promise<{ incoming: MarriageRequ
   inSnap.docs.forEach((d) => userIds.add(String(d.data().fromUserId)));
   outSnap.docs.forEach((d) => userIds.add(String(d.data().toUserId)));
 
-  const profileMap = new Map<string, { id: string; displayName: string; gender: Gender; age: number; governorate: string; education: string }>();
+  const profileMap = new Map<string, RequestUserPreview>();
   await Promise.all(
     Array.from(userIds).map(async (id) => {
       try {
         const s = await getDoc(doc(db, 'profiles', id));
         if (s.exists()) {
-          const pd = s.data();
-          profileMap.set(id, {
-            id,
-            displayName: String(pd.displayName || 'عضو'),
-            gender: pd.gender === 'female' ? 'female' : 'male',
-            age: safeInt(pd.age, 18, 99, 25),
-            governorate: String(pd.governorate || ''),
-            education: String(pd.education || ''),
-          });
+          profileMap.set(id, profileDocToPreview(id, s.data()));
         }
       } catch {
         // hidden profile
@@ -1001,14 +1237,37 @@ export async function listMyFeatureRequests(): Promise<FeatureRequest[]> {
     getDocs(query(collection(db, 'feature_requests'), where('targetId', '==', uid), limit(60))),
     getDocs(query(collection(db, 'feature_requests'), where('requesterId', '==', uid), limit(60))),
   ]);
+
+  const userIds = new Set<string>();
+  inSnap.docs.forEach((d) => userIds.add(String(d.data().requesterId)));
+  outSnap.docs.forEach((d) => userIds.add(String(d.data().targetId)));
+
+  const previewMap = new Map<string, RequestUserPreview>();
+  await Promise.all(
+    Array.from(userIds).map(async (id) => {
+      try {
+        const s = await getDoc(doc(db, 'profiles', id));
+        if (s.exists()) {
+          previewMap.set(id, profileDocToPreview(id, s.data()));
+        }
+      } catch {
+        // hidden profile
+      }
+    })
+  );
+
   const mapItem = (d: QueryDocumentSnapshot<DocumentData>): FeatureRequest => {
     const r = d.data();
+    const reqId = String(r.requesterId);
+    const tgtId = String(r.targetId);
     return {
       id: d.id,
-      requesterId: String(r.requesterId),
-      targetId: String(r.targetId),
-      requesterName: String(r.requesterName || 'عضو'),
-      targetName: String(r.targetName || 'عضو'),
+      requesterId: reqId,
+      targetId: tgtId,
+      requesterName: String(r.requesterName || previewMap.get(reqId)?.displayName || 'عضو'),
+      targetName: String(r.targetName || previewMap.get(tgtId)?.displayName || 'عضو'),
+      requesterPreview: previewMap.get(reqId),
+      targetPreview: previewMap.get(tgtId),
       status: r.status || 'pending',
       createdAt: tsToIso(r.createdAt),
       updatedAt: tsToIso(r.updatedAt),
@@ -1047,7 +1306,10 @@ export async function listMyConversations(): Promise<Conversation[]> {
     otherIds.add(data.participantA === uid ? String(data.participantB) : String(data.participantA));
   });
 
-  const otherMap = new Map<string, { id: string; displayName: string; gender: Gender; age: number; governorate: string }>();
+  const otherMap = new Map<
+    string,
+    { id: string; displayName: string; gender: Gender; age: number; governorate: string; isOnline?: boolean; lastSeenAt?: string }
+  >();
   await Promise.all(
     Array.from(otherIds).map(async (id) => {
       try {
@@ -1060,6 +1322,8 @@ export async function listMyConversations(): Promise<Conversation[]> {
             gender: pd.gender === 'female' ? 'female' : 'male',
             age: safeInt(pd.age, 18, 99, 25),
             governorate: String(pd.governorate || ''),
+            isOnline: Boolean(pd.isOnline),
+            lastSeenAt: pd.lastSeenAt ? tsToIso(pd.lastSeenAt) : undefined,
           });
         }
       } catch {

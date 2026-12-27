@@ -26,7 +26,12 @@ import { OnboardingMale } from './components/OnboardingMale.tsx';
 type AppView = 'landing' | 'onboarding' | 'edit_profile' | 'covenant' | 'workspace' | 'admin';
 
 export default function App() {
-  const [view, setView] = useState<AppView>('landing');
+  const isAdminHash = () =>
+    typeof window !== 'undefined' &&
+    (window.location.hash.toLowerCase() === '#admin' ||
+      new URLSearchParams(window.location.search).get('admin') === '1');
+
+  const [view, setView] = useState<AppView>(() => (isAdminHash() ? 'admin' : 'landing'));
   const [settings, setSettings] = useState<Partial<PlatformSettings>>({});
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | 'contribution' | 'help' | null>(null);
@@ -37,6 +42,14 @@ export default function App() {
     void getPublicSettings()
       .then(setSettings)
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onHash = () => {
+      if (isAdminHash()) setView('admin');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   // Restore active Firebase Auth session seamlessly (without switching out of admin view)
@@ -101,7 +114,12 @@ export default function App() {
     <ErrorBoundary>
       {view === 'admin' && (
         <AdminDashboard
-          onExit={() => setView(profile ? 'workspace' : 'landing')}
+          onExit={() => {
+            if (window.location.hash.toLowerCase() === '#admin') {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+            setView(profile ? 'workspace' : 'landing');
+          }}
           onSettingsChanged={(next) => setSettings(next)}
         />
       )}
@@ -111,7 +129,10 @@ export default function App() {
           settings={settings}
           onRegister={() => setAuthModal('register')}
           onLogin={() => setAuthModal('login')}
-          onOpenAdmin={() => setView('admin')}
+          onOpenAdmin={() => {
+            window.location.hash = 'admin';
+            setView('admin');
+          }}
           onOpenLegal={(tab) => setLegalModal(tab)}
         />
       )}

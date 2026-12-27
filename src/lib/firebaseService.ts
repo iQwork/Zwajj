@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword,
   deleteUser,
   reauthenticateWithCredential,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signOut,
   updatePassword,
@@ -1679,11 +1680,22 @@ export async function replyToNotification(notif: NotificationItem, senderLabel: 
 }
 
 // ---------- Admin (Strictly Verified Google Account — Zero Env Vars!) ----------
+async function isUserEmailVerifiedFresh(user: NonNullable<typeof auth.currentUser>): Promise<boolean> {
+  if (user.emailVerified) return true;
+  await user.reload().catch(() => {});
+  if (user.emailVerified) return true;
+  const tokenRes = await user.getIdTokenResult(true).catch(() => null);
+  return tokenRes?.claims?.email_verified === true;
+}
+
 export async function checkCurrentGoogleAdmin(): Promise<{ isAdmin: boolean; email: string }> {
   const user = auth.currentUser;
-  if (!user || !user.emailVerified) return { isAdmin: false, email: '' };
-  if (user.email === ADMIN_PRIMARY_EMAIL) {
-    return { isAdmin: true, email: user.email };
+  if (!user) return { isAdmin: false, email: '' };
+  const verified = await isUserEmailVerifiedFresh(user);
+  if (!verified) return { isAdmin: false, email: '' };
+  const email = (user.email || '').toLowerCase();
+  if (email === ADMIN_PRIMARY_EMAIL.toLowerCase()) {
+    return { isAdmin: true, email: user.email || ADMIN_PRIMARY_EMAIL };
   }
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
@@ -1703,12 +1715,32 @@ export async function loginAdminWithGoogle(): Promise<{ email: string }> {
   } catch (err) {
     throw new Error(mapAuthError(err));
   }
-  if (!user.emailVerified) {
+  const verified = await isUserEmailVerifiedFresh(user);
+  if (!verified) {
+    const email = user.email || '';
+    const isPrimary = email.toLowerCase() === ADMIN_PRIMARY_EMAIL.toLowerCase();
+    let sentVerification = false;
+    if (isPrimary) {
+      try {
+        await sendEmailVerification(user);
+        sentVerification = true;
+      } catch {
+        sentVerification = false;
+      }
+    }
+    const providers = user.providerData.map((p) => p.providerId).join(' / ') || 'unknown';
     await signOut(auth);
-    throw new Error('يجب أن يكون بريد Google موثقاً للوصول إلى لوحة الإدارة.');
+    if (sentVerification) {
+      throw new Error(
+        `بريد الحساب (${email}) غير موثق داخل Firebase بعد (${providers}). أرسلنا رابط توثيق الآن إلى بريدك — افتحه ثم اضغط تسجيل الدخول مجدداً.`
+      );
+    }
+    throw new Error(
+      `بريد الحساب (${email || 'غير معروف'}) غير موثق داخل Firebase (${providers}). افتح Firebase Console ← Authentication ← Users واحذف السجل القديم لهذا البريد ثم سجّل الدخول بحساب Google من جديد.`
+    );
   }
-  if (user.email === ADMIN_PRIMARY_EMAIL) {
-    return { email: user.email };
+  if ((user.email || '').toLowerCase() === ADMIN_PRIMARY_EMAIL.toLowerCase()) {
+    return { email: user.email || ADMIN_PRIMARY_EMAIL };
   }
   const admSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
   if (admSnap?.exists()) {

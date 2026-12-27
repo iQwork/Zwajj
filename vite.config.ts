@@ -10,6 +10,9 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig(() => {
   return {
     base: './',
+    build: {
+      target: 'es2020',
+    },
     plugins: [
       react(),
       tailwindcss(),

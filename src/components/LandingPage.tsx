@@ -60,7 +60,10 @@ export const LandingPage: React.FC<Props> = ({
   const stackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReduced =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        : false;
     const onScroll = () => {
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
       setScrollPct(docHeight > 0 ? Math.min(1, window.scrollY / docHeight) : 0);
@@ -81,6 +84,14 @@ export const LandingPage: React.FC<Props> = ({
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
 
+    const revealEls = document.querySelectorAll('.mithaq-reveal');
+    if (typeof IntersectionObserver !== 'function') {
+      revealEls.forEach((el) => el.classList.add('is-visible'));
+      return () => {
+        window.removeEventListener('scroll', onScroll);
+      };
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -92,7 +103,7 @@ export const LandingPage: React.FC<Props> = ({
       },
       { threshold: 0.12 }
     );
-    document.querySelectorAll('.mithaq-reveal').forEach((el) => observer.observe(el));
+    revealEls.forEach((el) => observer.observe(el));
 
     return () => {
       window.removeEventListener('scroll', onScroll);

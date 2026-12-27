@@ -15,6 +15,91 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f6f7f9;font-family:'IBM Plex Sans Arabic',sans-serif;text-align:center;color:#111318;">
+        <div style="max-width:460px;background:#fff;border:1px solid #e7e9ee;border-radius:24px;padding:32px;">
+          <h1 style="font-size:20px;font-weight:700;margin:0 0 12px;">يرجى تفعيل JavaScript</h1>
+          <p style="font-size:14px;color:#5f6470;line-height:1.8;margin:0;">تعمل منصة ميثاق الرحمة باستخدام JavaScript. يرجى تفعيله في المتصفح ثم إعادة تحميل الصفحة.</p>
+        </div>
+      </div>
+    </noscript>
+    <script>
+      (function () {
+        var shown = false;
+        function showFallback(title, detail) {
+          if (shown) return;
+          var root = document.getElementById('root');
+          if (!root || root.childNodes.length > 0) return;
+          shown = true;
+
+          var wrap = document.createElement('div');
+          wrap.style.cssText = 'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f6f7f9;font-family:"IBM Plex Sans Arabic",-apple-system,sans-serif;text-align:center;color:#111318;direction:rtl;';
+
+          var card = document.createElement('div');
+          card.style.cssText = 'max-width:520px;width:100%;background:#fff;border:1px solid #e7e9ee;border-radius:24px;padding:32px;';
+
+          var h1 = document.createElement('h1');
+          h1.style.cssText = 'font-size:20px;font-weight:700;margin:0 0 12px;';
+          h1.textContent = title;
+
+          var p = document.createElement('p');
+          p.style.cssText = 'font-size:14px;color:#5f6470;line-height:1.9;margin:0 0 16px;';
+          p.textContent = detail;
+
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'إعادة تحميل الصفحة';
+          btn.style.cssText = 'padding:10px 24px;border-radius:999px;border:none;background:#0a63e0;color:#fff;font-size:14px;font-weight:600;cursor:pointer;';
+          btn.onclick = function () { window.location.reload(); };
+
+          card.appendChild(h1);
+          card.appendChild(p);
+          card.appendChild(btn);
+          wrap.appendChild(card);
+          root.appendChild(wrap);
+        }
+
+        window.addEventListener('error', function (ev) {
+          var target = ev.target;
+          if (target && target.tagName === 'SCRIPT') {
+            var src = target.getAttribute('src') || '';
+            if (src.indexOf('.tsx') !== -1 || src.indexOf('/src/') !== -1) {
+              showFallback(
+                'الموقع يحتاج إلى بناء قبل عرضه على GitHub Pages',
+                'تم تحميل ملف المصدر الخام (' + src + '). في GitHub افتح Settings ← Pages ← Source واختر "GitHub Actions" بدلاً من النشر المباشر من الفرع، أو انشر محتويات مجلد dist فقط.'
+              );
+              return;
+            }
+            showFallback(
+              'تعذر تحميل ملفات الواجهة',
+              'فشل تحميل الملف: ' + (src || 'ملف JavaScript') + '. تأكد من اكتمال البناء ونشر مجلد dist بشكل صحيح.'
+            );
+            return;
+          }
+          if (ev.message) {
+            showFallback('حدث خطأ أثناء تشغيل الصفحة', ev.message);
+          }
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (ev) {
+          var reason = ev.reason;
+          var msg = (reason && reason.message) ? reason.message : String(reason || '');
+          if (msg) {
+            showFallback('حدث خطأ غير متوقع أثناء البدء', msg);
+          }
+        });
+
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.childNodes.length === 0) {
+            showFallback(
+              'لم تكتمل واجهة الموقع بعد',
+              'تحقق من تفعيل GitHub Actions في إعدادات GitHub Pages (Settings ← Pages ← Source: GitHub Actions)، أو أعد تحميل الصفحة.'
+            );
+          }
+        }, 6000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -972,6 +972,7 @@ export async function getProfileCardById(
 
   const settings = await getPublicSettings();
   const other = docToUserProfile(targetUid, profSnap.data(), null);
+  if (other.gender === me.gender) return null;
   const compatibility = computeMutualCompatibility(me, other, settings.weights);
 
   const [inMrSnap, outMrSnap, featReqSnap] = await Promise.all([
@@ -1277,7 +1278,7 @@ export async function discoverProfiles(
     if (!other.covenantAccepted) continue;
 
     // Strictly opposite gender matching only (men -> women, women -> men)
-    if (other.gender === me.gender) continue;
+    if (other.gender !== targetGender) continue;
 
     if (other.age < ageMin || other.age > ageMax) continue;
     if (filters.governorate && other.governorate !== filters.governorate) continue;
@@ -1427,6 +1428,17 @@ export async function sendMarriageRequest(toUserId: string, note: string): Promi
   if (!uid) throw new Error('يرجى تسجيل الدخول أولاً.');
   if (uid === toUserId) throw new Error('لا يمكن إرسال طلب لنفسك.');
 
+  const [mySnap, targetSnap] = await Promise.all([
+    getDoc(doc(db, 'profiles', uid)),
+    getDoc(doc(db, 'profiles', toUserId)),
+  ]);
+  if (!mySnap.exists() || !targetSnap.exists()) {
+    throw new Error('تعذر العثور على الملف المطلوب.');
+  }
+  if (mySnap.data().gender === targetSnap.data().gender) {
+    throw new Error('التوافق والطلبات مخصصة حصرياً بين الرجال والنساء فقط.');
+  }
+
   const settings = await getPublicSettings();
   const cleanNote = safeStr(note, 500);
   if (cleanNote) {
@@ -1539,17 +1551,55 @@ export async function respondToMarriageRequest(
 export async function requestFeatureView(targetId: string, requesterName: string, targetName: string): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('يرجى تسجيل الدخول أولاً.');
+  if (uid === targetId) throw new Error('لا يمكن إرسال طلب لنفسك.');
+
   const id = `${uid}_${targetId}`;
-  await setDoc(doc(db, 'feature_requests', id), {
-    requesterId: uid,
-    targetId,
-    requesterName: safeStr(requesterName, 60, 'عضو'),
-    targetName: safeStr(targetName, 60, 'عضو'),
-    status: 'pending',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  invalidateRelationsCache();
+  const reqRef = doc(db, 'feature_requests', id);
+
+  try {
+    await setDoc(reqRef, {
+      requesterId: uid,
+      targetId,
+      requesterName: safeStr(requesterName, 60, 'عضو'),
+      targetName: safeStr(targetName, 60, 'عضو'),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    invalidateRelationsCache();
+  } catch (err: any) {
+    // If doc already exists, setDoc triggers Firestore 'update' rule which is restricted to the target user.
+    // Read existing doc to give the requester an accurate state instead of a raw permission error.
+    if (err?.code === 'permission-denied' || String(err?.message || '').includes('permissions')) {
+      try {
+        const existingSnap = await getDoc(reqRef);
+        if (existingSnap.exists()) {
+          const st = String(existingSnap.data().status || '');
+          invalidateRelationsCache();
+          if (st === 'pending' || st === 'approved') return;
+          if (st === 'rejected') {
+            throw new Error('فضّل صاحب الملف عدم إتاحة وصف الملامح حالياً.');
+          }
+        }
+      } catch (readErr: any) {
+        if (readErr?.message === 'فضّل صاحب الملف عدم إتاحة وصف الملامح حالياً.') throw readErr;
+      }
+      // Verify opposite gender if not a duplicate request
+      try {
+        const [mySnap, targetSnap] = await Promise.all([
+          getDoc(doc(db, 'profiles', uid)),
+          getDoc(doc(db, 'profiles', targetId)),
+        ]);
+        if (mySnap.exists() && targetSnap.exists() && mySnap.data().gender === targetSnap.data().gender) {
+          throw new Error('الطلبات مخصصة حصرياً بين الرجال والنساء فقط.');
+        }
+      } catch (genderErr: any) {
+        if (genderErr?.message === 'الطلبات مخصصة حصرياً بين الرجال والنساء فقط.') throw genderErr;
+      }
+      throw new Error('تعذر إرسال طلب معرفة الملامح حالياً، ربما تم إرساله مسبقاً أو أوقف صاحب الملف استقبال الطلبات.');
+    }
+    handleFirestoreError(err, OperationType.CREATE, `feature_requests/${id}`);
+  }
 }
 
 export async function listMyFeatureRequests(): Promise<FeatureRequest[]> {

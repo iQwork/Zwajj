@@ -30,11 +30,15 @@ function priorityMultiplier(profile: UserProfile, key: string): number {
   if (!item) return 1.0;
   const total = Math.max(1, profile.preferences.priorities.length);
   const normalized = (total - item.rank) / Math.max(1, total - 1);
-  return 0.7 + normalized * 1.05;
+  const level = item.priorityLevel ?? (item.mandatory ? 'essential' : 'preferred');
+  const levelBoost = level === 'essential' ? 1.3 : level === 'secondary' ? 1.0 : 0.78;
+  return (0.75 + normalized * 0.75) * levelBoost;
 }
 
 function isMandatory(profile: UserProfile, key: string): boolean {
-  return !!profile.preferences.priorities.find((p) => p.key === key && p.mandatory);
+  return !!profile.preferences.priorities.find(
+    (p) => p.key === key && (p.priorityLevel ? p.priorityLevel === 'essential' : p.mandatory)
+  );
 }
 
 function governorateCompatible(a: UserProfile, b: UserProfile): number {
@@ -406,6 +410,27 @@ export function computeMutualCompatibility(
   target: UserProfile,
   weights: MatchingWeights
 ): CompatibilityResult {
+  // Strictly opposite-gender matching ONLY (men <-> women)
+  if (viewer.gender === target.gender) {
+    return {
+      overall: 0,
+      intellectual: 0,
+      social: 0,
+      lifestyle: 0,
+      specs: 0,
+      physicalOptional: null,
+      meetsMandatory: false,
+      mandatoryIssues: ['التوافق مخصص حصرياً بين الرجال والنساء فقط.'],
+      reasons: [],
+      differences: ['لا يتوفر توافق بين نفس الجنس.'],
+      detailedDifferences: [],
+      pillars: [],
+      lineageMatch: 'flexible',
+      aToB: 0,
+      bToA: 0,
+    };
+  }
+
   const ab = directionalScore(viewer, target, weights);
   const ba = directionalScore(target, viewer, weights);
 

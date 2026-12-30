@@ -18,6 +18,7 @@ import type { GlobalLifestyleProfile } from '../../shared/types.ts';
 interface Props {
   value: GlobalLifestyleProfile;
   onChange: (next: GlobalLifestyleProfile) => void;
+  maritalStatus?: string;
 }
 
 const SELECT_FIELDS: Array<{
@@ -38,8 +39,9 @@ const SELECT_FIELDS: Array<{
   { key: 'healthActivity', label: 'الصحة والنشاط البدني', options: HEALTH_ACTIVITY_OPTIONS },
 ];
 
-export const GlobalLifestyleFields: React.FC<Props> = ({ value, onChange }) => {
+export const GlobalLifestyleFields: React.FC<Props> = ({ value, onChange, maritalStatus }) => {
   const langs = value.languages || [];
+  const isDivorcedFemale = maritalStatus === 'مطلقة';
 
   const toggleLanguage = (lang: string) => {
     const nextLangs = langs.includes(lang)
@@ -60,23 +62,29 @@ export const GlobalLifestyleFields: React.FC<Props> = ({ value, onChange }) => {
       </div>
 
       <div className="grid sm:grid-cols-2 gap-3.5">
-        {SELECT_FIELDS.map((field) => (
-          <label key={field.key} className="space-y-1.5 block">
-            <span className="text-xs font-semibold text-[#111318]">{field.label}</span>
-            <select
-              value={value[field.key] || ''}
-              onChange={(e) => onChange({ ...value, [field.key]: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm focus:bg-white focus:border-[#0a63e0] focus:outline-none"
-            >
-              <option value="">غير محدد</option>
-              {field.options.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
+        {SELECT_FIELDS.map((field) => {
+          const opts =
+            field.key === 'childrenTiming' && !isDivorcedFemale
+              ? field.options.filter((opt) => opt !== 'لدي أطفال وأكتفي بهم')
+              : field.options;
+          return (
+            <label key={field.key} className="space-y-1.5 block">
+              <span className="text-xs font-semibold text-[#111318]">{field.label}</span>
+              <select
+                value={value[field.key] || ''}
+                onChange={(e) => onChange({ ...value, [field.key]: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm focus:bg-white focus:border-[#0a63e0] focus:outline-none"
+              >
+                <option value="">غير محدد</option>
+                {opts.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
       </div>
 
       <div className="space-y-2">

@@ -17,6 +17,7 @@ import {
   MARITAL_STATUS_FEMALE,
   MARITAL_STATUS_MALE,
   MARRIAGE_READINESS_OPTIONS,
+  NO_INCOME_OPTION,
   NO_PHOTOS_QUOTE,
   OCCUPATIONS_FEMALE,
   OPTIONAL_SECTS_BY_RELIGION,
@@ -27,8 +28,10 @@ import {
   isShiaSect,
 } from '../../shared/constants.ts';
 import type { PlatformSettings, UserProfile } from '../../shared/types.ts';
+import { getNoIncomeLockUntil, setNoIncomeLock } from '../lib/incomeLock.ts';
 import { BrandLogo, FeatureIllustration } from './Avatars.tsx';
 import { GlobalLifestyleFields } from './GlobalLifestyleFields.tsx';
+import { NoIncomeLockModal } from './NoIncomeLockModal.tsx';
 import { PriorityRanker } from './PriorityRanker.tsx';
 import { SkinToneSlider } from './SkinToneSlider.tsx';
 
@@ -82,6 +85,7 @@ export const OnboardingFemale: React.FC<Props> = ({
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [incomeLockUntil, setIncomeLockUntil] = useState<number | null>(null);
 
   const governorates = settings.governorates?.length ? settings.governorates : IRAQI_GOVERNORATES;
   const religions = settings.religions?.length ? settings.religions : RELIGIONS;
@@ -102,6 +106,11 @@ export const OnboardingFemale: React.FC<Props> = ({
     list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
 
   const handleSubmit = async () => {
+    const locked = getNoIncomeLockUntil();
+    if (locked) {
+      setIncomeLockUntil(locked);
+      return;
+    }
     setError('');
     setSaving(true);
     try {
@@ -114,6 +123,11 @@ export const OnboardingFemale: React.FC<Props> = ({
   };
 
   const next = () => {
+    const locked = getNoIncomeLockUntil();
+    if (locked) {
+      setIncomeLockUntil(locked);
+      return;
+    }
     setError('');
     if (stage === 0 && (profile.age < 18 || profile.displayName.trim().length < 2)) {
       setError('يجب أن لا يقل العمر عن 18 سنة وأن يكون الاسم صحيحاً.');
@@ -128,16 +142,16 @@ export const OnboardingFemale: React.FC<Props> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] py-8 px-4">
-      <div className="max-w-2xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <BrandLogo logoUrl={settings.logoUrl} size={40} />
-            <div>
-              <h1 className="text-xl font-bold text-[#111318]">
+    <div className="min-h-[100dvh] bg-[#f6f7f9] py-4 px-3">
+      <div className="w-full">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BrandLogo logoUrl={settings.logoUrl} size={34} />
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold text-[#111318] truncate">
                 {isEditing ? 'تعديل ملفك الشخصي' : 'إعداد ملف المرأة'}
               </h1>
-              <p className="text-xs text-[#5f6470]">
+              <p className="text-[11px] text-[#5f6470] truncate">
                 المرحلة {stage + 1} من {STAGES.length} · {STAGES[stage]}
               </p>
             </div>
@@ -179,8 +193,8 @@ export const OnboardingFemale: React.FC<Props> = ({
           ))}
         </div>
 
-        <div className="bg-white rounded-[32px] border border-[#e7e9ee] p-6 md:p-8 space-y-6 mithaq-enter" key={stage}>
-          <h2 className="text-2xl font-bold text-[#111318]">{STAGES[stage]}</h2>
+        <div className="bg-white rounded-[24px] border border-[#e7e9ee] p-4 space-y-5 mithaq-enter" key={stage}>
+          <h2 className="text-xl font-bold text-[#111318]">{STAGES[stage]}</h2>
 
           {error && (
             <div className="p-3.5 rounded-2xl bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] text-sm">
@@ -238,12 +252,23 @@ export const OnboardingFemale: React.FC<Props> = ({
                   value={profile.maritalStatus}
                   onChange={(e) => {
                     const nextStatus = e.target.value;
+                    const clearOnlyKids =
+                      nextStatus !== 'مطلقة' &&
+                      profile.globalLifestyle?.childrenTiming === 'لدي أطفال وأكتفي بهم';
                     setProfile({
                       ...profile,
                       maritalStatus: nextStatus,
                       ...(hasPriorMarriage(nextStatus)
                         ? {}
                         : { hasChildren: null, childrenCount: null, childrenCustody: '' }),
+                      ...(clearOnlyKids
+                        ? {
+                            globalLifestyle: {
+                              ...(profile.globalLifestyle || {}),
+                              childrenTiming: '',
+                            },
+                          }
+                        : {}),
                     });
                   }}
                   className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
@@ -344,7 +369,7 @@ export const OnboardingFemale: React.FC<Props> = ({
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="text-sm font-medium">الاستعداد للزواج</span>
+                <span className="text-sm font-medium">الاستعداد للزواج الحقيقي بعد الموافقة</span>
                 <select
                   value={profile.marriageReadiness || ''}
                   onChange={(e) => setProfile({ ...profile, marriageReadiness: e.target.value })}
@@ -386,7 +411,16 @@ export const OnboardingFemale: React.FC<Props> = ({
                 <span className="text-sm font-medium">الاستقرار المادي (اختياري)</span>
                 <select
                   value={profile.incomeStability || ''}
-                  onChange={(e) => setProfile({ ...profile, incomeStability: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === NO_INCOME_OPTION) {
+                      const until = setNoIncomeLock();
+                      setProfile({ ...profile, incomeStability: val });
+                      setIncomeLockUntil(until);
+                      return;
+                    }
+                    setProfile({ ...profile, incomeStability: val });
+                  }}
                   className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
                 >
                   <option value="">غير محدد</option>
@@ -690,6 +724,7 @@ export const OnboardingFemale: React.FC<Props> = ({
 
               <GlobalLifestyleFields
                 value={profile.globalLifestyle || {}}
+                maritalStatus={profile.maritalStatus}
                 onChange={(globalLifestyle) => setProfile({ ...profile, globalLifestyle })}
               />
 
@@ -1031,12 +1066,12 @@ export const OnboardingFemale: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#e7e9ee]">
+          <div className="flex items-center justify-between gap-2.5 pt-4 border-t border-[#e7e9ee]">
             <button
               type="button"
               disabled={stage === 0}
               onClick={() => setStage((s) => Math.max(0, s - 1))}
-              className="px-6 py-3 rounded-full bg-[#f6f7f9] text-[#111318] text-sm font-medium disabled:opacity-35 cursor-pointer"
+              className="mithaq-icon-btn px-5 py-3 rounded-full bg-[#f6f7f9] text-[#111318] text-sm font-medium disabled:opacity-35 cursor-pointer shrink-0"
             >
               السابق
             </button>
@@ -1044,7 +1079,7 @@ export const OnboardingFemale: React.FC<Props> = ({
               type="button"
               disabled={saving}
               onClick={next}
-              className="px-8 py-3 rounded-full bg-[#0a63e0] text-white text-sm font-semibold hover:bg-[#0852ba] disabled:opacity-50 cursor-pointer"
+              className="mithaq-btn-primary flex-1 px-5 py-3 rounded-full bg-[#0a63e0] text-white text-sm font-semibold hover:bg-[#0852ba] disabled:opacity-50 cursor-pointer"
             >
               {saving
                 ? 'جاري الحفظ...'
@@ -1057,6 +1092,12 @@ export const OnboardingFemale: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      {incomeLockUntil && (
+        <NoIncomeLockModal
+          lockUntil={incomeLockUntil}
+          onClose={() => setIncomeLockUntil(null)}
+        />
+      )}
     </div>
   );
 };

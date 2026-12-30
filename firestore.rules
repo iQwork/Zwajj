@@ -364,7 +364,11 @@ service cloud.firestore {
         && incoming().requesterId == request.auth.uid
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/profiles/$(incoming().requesterId))
+        && exists(/databases/$(database)/documents/profiles/$(incoming().targetId))
+        && get(/databases/$(database)/documents/profiles/$(incoming().requesterId)).data.gender
+           != get(/databases/$(database)/documents/profiles/$(incoming().targetId)).data.gender;
       allow update: if isValidId(requestId) && isValidFeatureRequest(incoming()) && (
         isAdmin() ||
         (isSignedIn() && existing().targetId == request.auth.uid
@@ -394,7 +398,10 @@ service cloud.firestore {
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/profiles/$(incoming().toUserId));
+        && exists(/databases/$(database)/documents/profiles/$(incoming().fromUserId))
+        && exists(/databases/$(database)/documents/profiles/$(incoming().toUserId))
+        && get(/databases/$(database)/documents/profiles/$(incoming().fromUserId)).data.gender
+           != get(/databases/$(database)/documents/profiles/$(incoming().toUserId)).data.gender;
       allow update: if isValidId(requestId) && isValidMarriageRequest(incoming()) && (
         isAdmin() ||
         (isSignedIn() && existing().status == 'pending'

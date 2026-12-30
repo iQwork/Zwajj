@@ -21,10 +21,10 @@ export const LegalModal: React.FC<Props> = ({ initialTab, settings, onClose }) =
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#111318]/55 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="mithaq-enter w-full max-w-2xl max-h-[88vh] flex flex-col bg-white rounded-[32px] border border-[#e7e9ee] overflow-hidden">
-        <div className="px-6 py-5 border-b border-[#e7e9ee] flex items-center justify-between">
-          <h2 className="text-xl font-bold text-[#111318]">الوثائق والسياسات</h2>
+    <div className="fixed inset-0 z-50 bg-[#111318]/55 backdrop-blur-md flex items-center justify-center p-3">
+      <div className="mithaq-enter w-full max-w-[456px] max-h-[88dvh] flex flex-col bg-white rounded-[26px] border border-[#e7e9ee] overflow-hidden">
+        <div className="px-4 py-4 border-b border-[#e7e9ee] flex items-center justify-between">
+          <h2 className="text-lg font-bold text-[#111318]">الوثائق والسياسات</h2>
           <button
             type="button"
             onClick={onClose}
@@ -35,13 +35,13 @@ export const LegalModal: React.FC<Props> = ({ initialTab, settings, onClose }) =
           </button>
         </div>
 
-        <div className="px-6 py-3 bg-[#f6f7f9] border-b border-[#e7e9ee] flex gap-1.5 overflow-x-auto">
+        <div className="px-4 py-2.5 bg-[#f6f7f9] border-b border-[#e7e9ee] flex gap-1.5 overflow-x-auto">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 tab === t.id ? 'bg-[#0a63e0] text-white' : 'text-[#5f6470] hover:bg-white'
               }`}
             >
@@ -50,7 +50,7 @@ export const LegalModal: React.FC<Props> = ({ initialTab, settings, onClose }) =
           ))}
         </div>
 
-        <div className="p-6 overflow-y-auto text-sm text-[#383c47] leading-8 space-y-5">
+        <div className="p-4 overflow-y-auto text-sm text-[#383c47] leading-7 space-y-4">
           {tab === 'privacy' && (
             <>
               <h3 className="text-lg font-bold text-[#111318]">سياسة الخصوصية وحماية البيانات</h3>

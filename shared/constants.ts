@@ -151,11 +151,15 @@ export const HOUSING_TYPE_OPTIONS = [
   'قيد الترتيب',
 ];
 
+export const NO_INCOME_OPTION = 'ما عندي دخل حالياً';
+export const NO_INCOME_LOCK_STORAGE_KEY = 'mithaq_no_income_lock_until';
+export const NO_INCOME_LOCK_DAYS = 15;
+
 export const INCOME_STABILITY_OPTIONS = [
   'دخل ثابت ومستقر جداً',
   'دخل ثابت متوسط',
   'دخل حر ومتفاوت لكن جيد',
-  'في بداية المسار المهني',
+  NO_INCOME_OPTION,
   'أفضل عدم الإفصاح',
 ];
 
@@ -177,10 +181,10 @@ export const HIJAB_STYLE_OPTIONS = [
 ];
 
 export const MARRIAGE_READINESS_OPTIONS = [
-  'جاهز للزواج خلال أقل من 6 أشهر',
-  'جاهز خلال 6 إلى 12 شهراً',
-  'تعارف جاد لمدة سنة تقريباً',
-  'أبحث بتأنٍ عند وجود توافق حقيقي',
+  'خلال أسبوع',
+  'خلال أسبوعين',
+  'خلال 6 أشهر',
+  'حوالي أكثر من سنة إن شاء الله',
 ];
 
 // ---------- Global Deep Compatibility & Lifestyle Options ----------
@@ -320,7 +324,7 @@ export const SKIN_TONES = [
   { index: 0, hex: '#4A2E1B', label: 'سمراء داكنة جداً' },
   { index: 1, hex: '#5C3A24', label: 'سمراء داكنة' },
   { index: 2, hex: '#734B31', label: 'سمراء' },
-  { index: 3, hex: '#8A5F42', label: 'سمراء دافئة' },
+  { index: 3, hex: '#8A5F42', label: 'سمراء نسبياً' },
   { index: 4, hex: '#A47859', label: 'حنطية داكنة' },
   { index: 5, hex: '#BA906F', label: 'حنطية' },
   { index: 6, hex: '#CCA686', label: 'حنطية فاتحة' },

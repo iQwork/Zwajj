@@ -467,7 +467,7 @@ export const ChatView: React.FC<Props> = ({
 
   const shellClass = isAdminReadOnly
     ? 'flex flex-col h-[calc(100vh-140px)] min-h-[540px] mithaq-chat-bg rounded-[28px] border border-[#dce4f0] overflow-hidden shadow-sm'
-    : 'fixed inset-0 z-40 flex flex-col h-[100dvh] w-full mithaq-chat-bg';
+    : 'fixed inset-y-0 left-1/2 -translate-x-1/2 z-40 flex flex-col h-[100dvh] w-full max-w-[480px] mithaq-chat-bg shadow-[0_0_50px_-20px_rgba(11,26,69,0.28)]';
 
   return (
     <div className={shellClass}>
@@ -825,7 +825,7 @@ export const ChatView: React.FC<Props> = ({
 
       {/* Floating Scroll-to-Bottom Button */}
       {showScrollDown && (
-        <div className="pointer-events-none fixed bottom-24 left-4 sm:left-6 z-30">
+        <div className={`pointer-events-none z-30 ${isAdminReadOnly ? 'fixed bottom-24 left-6' : 'absolute bottom-24 left-4'}`}>
           <button
             type="button"
             onClick={() => scrollToBottom('smooth')}
@@ -933,14 +933,14 @@ export const ChatView: React.FC<Props> = ({
       {/* Animated Report Modal / Bottom Sheet */}
       {reportTarget && (
         <div
-          className="fixed inset-0 z-50 bg-[#050b1f]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-y-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-50 bg-[#050b1f]/50 backdrop-blur-xs flex items-end justify-center p-0"
           onClick={() => setReportTarget(null)}
         >
           <div
-            className="mithaq-pop-in w-full max-w-sm bg-white rounded-t-[28px] sm:rounded-[28px] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
+            className="mithaq-pop-in w-full bg-white rounded-t-[28px] p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 bg-[#dce3ef] rounded-full mx-auto sm:hidden" aria-hidden="true" />
+            <div className="w-10 h-1 bg-[#dce3ef] rounded-full mx-auto" aria-hidden="true" />
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-lg text-[#0b1a45]">الإبلاغ عن رسالة مخالفة</h3>
               <button

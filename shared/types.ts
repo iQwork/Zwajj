@@ -1,10 +1,13 @@
 export type Gender = 'male' | 'female';
 export type AccountStatus = 'active' | 'restricted' | 'suspended' | 'banned' | 'deleted';
 
+export type PriorityLevel = 'essential' | 'secondary' | 'preferred';
+
 export interface PriorityItem {
   key: string;
   label: string;
   mandatory: boolean;
+  priorityLevel?: PriorityLevel;
   rank: number; // 1 = highest priority
 }
 

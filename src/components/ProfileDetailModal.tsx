@@ -94,12 +94,17 @@ export const ProfileDetailModal: React.FC<Props> = ({
   };
 
   const handleFeatures = async () => {
+    if (sending) return;
     setError('');
+    setFeedback('');
+    setSending(true);
     try {
       await onRequestFeatures(card.id);
       setFeedback('تم إرسال طلب معرفة الملامح إلى صاحب الملف.');
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'تعذر إرسال طلب معرفة الملامح.');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -151,10 +156,10 @@ export const ProfileDetailModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-[#111318]/55 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
-      <div className="mithaq-enter w-full sm:max-w-2xl max-h-[94dvh] sm:max-h-[90vh] flex flex-col bg-white rounded-t-[30px] sm:rounded-[32px] border border-[#e7e9ee] overflow-hidden">
+    <div className="fixed inset-y-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-[60] bg-[#111318]/55 backdrop-blur-md flex items-end justify-center p-0 overflow-y-auto">
+      <div className="mithaq-enter w-full max-h-[94dvh] flex flex-col bg-white rounded-t-[28px] border-t border-[#e7e9ee] overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#e7e9ee] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3.5 border-b border-[#e7e9ee] flex items-center justify-between gap-2.5 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
               <UnifiedAvatar gender={card.gender} size={52} />
@@ -185,7 +190,7 @@ export const ProfileDetailModal: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+        <div className="p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto space-y-4">
           {feedback && (
             <div className="p-3 rounded-2xl bg-[#f0fdf4] border border-[#bbf7d0] text-[#166534] text-sm">
               {feedback}
@@ -293,11 +298,12 @@ export const ProfileDetailModal: React.FC<Props> = ({
                 </p>
                 <button
                   type="button"
+                  disabled={sending}
                   onClick={handleFeatures}
-                  className="px-5 py-2.5 rounded-full bg-[#eef4fd] text-[#0a63e0] text-sm font-semibold hover:bg-[#e1ecfc] flex items-center gap-1.5 cursor-pointer"
+                  className="mithaq-icon-btn px-5 py-2.5 rounded-full bg-[#eef4fd] text-[#0a63e0] text-sm font-semibold hover:bg-[#e1ecfc] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>مهتم بمعرفة الملامح؟</span>
+                  <span>{sending ? 'جاري الإرسال...' : 'مهتم بمعرفة الملامح؟'}</span>
                 </button>
               </div>
             )}
@@ -357,7 +363,7 @@ export const ProfileDetailModal: React.FC<Props> = ({
             )}
             {card.marriageReadiness && (
               <div className="p-3 rounded-2xl bg-[#eef4fd]/70 border border-[#d6e5fb]">
-                <div className="text-[11px] text-[#0a63e0]">الاستعداد للزواج</div>
+                <div className="text-[11px] text-[#0a63e0]">الاستعداد للزواج الحقيقي بعد الموافقة</div>
                 <div className="font-semibold text-[#0b1a45] mt-0.5">{card.marriageReadiness}</div>
               </div>
             )}

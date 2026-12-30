@@ -23,15 +23,45 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 68px;
   direction: rtl;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
   font-family: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
-  background: var(--canvas);
+  background: #edf1f7;
   color: var(--ink);
+  max-width: 100%;
+  min-height: 100dvh;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.mithaq-mobile-shell {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100dvh;
+  margin-inline: auto;
+  background: var(--canvas);
+  position: relative;
+  overflow-x: clip;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (min-width: 520px) {
+  .mithaq-mobile-shell {
+    border-inline: 1px solid #dce3ef;
+    box-shadow: 0 0 60px -18px rgba(11, 26, 69, 0.22);
+  }
+}
+
+.mithaq-phone-fixed {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
 }
 
 .tabular-nums {
@@ -40,13 +70,9 @@ body {
 
 /* Scroll Progress Bar */
 .mithaq-scroll-bar {
-  position: fixed;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 3px;
+  width: 100%;
+  height: 100%;
   background: var(--brand);
-  z-index: 60;
   transform-origin: right;
   pointer-events: none;
 }

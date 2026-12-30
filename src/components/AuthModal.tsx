@@ -162,8 +162,8 @@ export const AuthModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#111318]/55 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="mithaq-enter w-full max-w-md bg-white rounded-[32px] p-7 border border-[#e7e9ee] relative my-auto">
+    <div className="fixed inset-0 z-50 bg-[#111318]/55 backdrop-blur-md flex items-center justify-center p-3 overflow-y-auto">
+      <div className="mithaq-enter w-full max-w-[448px] bg-white rounded-[28px] p-5 border border-[#e7e9ee] relative my-auto">
         {mode !== 'save_handle' && (
           <button
             type="button"

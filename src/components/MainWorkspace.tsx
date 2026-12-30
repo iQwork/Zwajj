@@ -515,14 +515,14 @@ export const MainWorkspace: React.FC<Props> = ({
   void presenceTick;
 
   return (
-    <div className="min-h-screen bg-[#f6f7f9] flex flex-col">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 h-16 px-4 md:px-6 bg-white/90 backdrop-blur-xl border-b border-[#e7e9ee] flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+    <div className="min-h-[100dvh] bg-[#f6f7f9] flex flex-col w-full">
+      {/* Compact Phone Top Bar */}
+      <header className="sticky top-0 z-30 h-14 px-3 bg-white/92 backdrop-blur-xl border-b border-[#e7e9ee] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setSidebarOpen((v) => !v)}
-            className="lg:hidden w-9 h-9 rounded-full bg-[#f6f7f9] grid place-items-center text-[#111318] cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#f6f7f9] grid place-items-center text-[#111318] shrink-0 cursor-pointer"
             aria-label="القائمة"
           >
             <Menu className="w-5 h-5" />
@@ -530,22 +530,22 @@ export const MainWorkspace: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => navTo('discover')}
-            className="flex items-center gap-2.5 cursor-pointer"
+            className="flex items-center gap-2 min-w-0 cursor-pointer"
           >
-            <BrandLogo logoUrl={settings.logoUrl} size={34} />
-            <span className="font-bold text-base text-[#111318] whitespace-nowrap">
+            <BrandLogo logoUrl={settings.logoUrl} size={28} />
+            <span className="font-bold text-sm text-[#111318] truncate">
               {settings.platformName || 'ميثاق الرحمة'}
             </span>
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
             onClick={toggleSound}
             title={soundEnabled ? 'كتم صوت التنبيهات' : 'تشغيل صوت التنبيهات'}
             aria-label={soundEnabled ? 'كتم صوت التنبيهات' : 'تشغيل صوت التنبيهات'}
-            className={`w-9 h-9 rounded-full grid place-items-center transition-colors cursor-pointer ${
+            className={`w-8 h-8 rounded-full grid place-items-center transition-colors cursor-pointer ${
               soundEnabled ? 'bg-[#f6f7f9] text-[#0a63e0] hover:bg-[#eef4fd]' : 'bg-[#f6f7f9] text-[#9aa3b2]'
             }`}
           >
@@ -557,22 +557,22 @@ export const MainWorkspace: React.FC<Props> = ({
             type="button"
             onClick={() => navTo('inbox')}
             title="صندوق الوارد"
-            className={`relative px-3 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+            aria-label="صندوق الوارد"
+            className={`relative w-9 h-9 rounded-full grid place-items-center transition-colors cursor-pointer ${
               inboxAlertTick > 0 && unreadConvCount > 0 ? 'mithaq-inbox-pulse ' : ''
             }${
               section === 'inbox' || section === 'chat'
                 ? 'bg-[#eef4fd] text-[#0a63e0]'
                 : unreadConvCount > 0
-                  ? 'bg-[#eef4fd]/80 text-[#0a63e0] font-bold'
+                  ? 'bg-[#eef4fd]/80 text-[#0a63e0]'
                   : 'text-[#5f6470] hover:bg-[#f6f7f9]'
             }`}
           >
             <Inbox
-              className={`w-4 h-4 ${inboxAlertTick > 0 && unreadConvCount > 0 ? 'mithaq-bell-ring' : ''}`}
+              className={`w-[18px] h-[18px] ${inboxAlertTick > 0 && unreadConvCount > 0 ? 'mithaq-bell-ring' : ''}`}
             />
-            <span className="hidden md:inline">صندوق الوارد</span>
             {unreadConvCount > 0 && (
-              <span className="mithaq-badge-pop inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#0a63e0] text-white text-[10px] font-bold tabular-nums">
+              <span className="mithaq-badge-pop absolute -top-0.5 -left-0.5 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[#0a63e0] text-white text-[9px] font-bold tabular-nums">
                 {unreadConvCount}
               </span>
             )}
@@ -582,15 +582,15 @@ export const MainWorkspace: React.FC<Props> = ({
             type="button"
             onClick={() => navTo('requests')}
             title="طلبات المراسلة والزواج"
-            className={`relative px-3 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+            aria-label="طلبات المراسلة والزواج"
+            className={`relative w-9 h-9 rounded-full grid place-items-center transition-colors cursor-pointer ${
               section === 'requests' ? 'bg-[#eef4fd] text-[#0a63e0]' : 'text-[#5f6470] hover:bg-[#f6f7f9]'
             }`}
           >
-            <MessageSquare className="w-4 h-4" />
-            <span className="hidden md:inline">طلبات المراسلة</span>
+            <MessageSquare className="w-[18px] h-[18px]" />
             {pendingIncomingCount + pendingFeatureCount > 0 && (
-              <span className="text-[11px] font-bold text-[#0a63e0] tabular-nums">
-                ({pendingIncomingCount + pendingFeatureCount})
+              <span className="absolute -top-0.5 -left-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#0a63e0] text-white text-[9px] font-bold grid place-items-center tabular-nums">
+                {pendingIncomingCount + pendingFeatureCount}
               </span>
             )}
           </button>
@@ -599,14 +599,16 @@ export const MainWorkspace: React.FC<Props> = ({
             type="button"
             onClick={() => navTo('admin_messages')}
             title="رسائل الإدارة"
-            className={`relative px-3 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+            aria-label="رسائل الإدارة"
+            className={`relative w-9 h-9 rounded-full grid place-items-center transition-colors cursor-pointer ${
               section === 'admin_messages' ? 'bg-[#eef4fd] text-[#0a63e0]' : 'text-[#5f6470] hover:bg-[#f6f7f9]'
             }`}
           >
-            <Shield className="w-4 h-4" />
-            <span className="hidden md:inline">رسائل الإدارة</span>
+            <Shield className="w-[18px] h-[18px]" />
             {unreadAdminCount > 0 && (
-              <span className="text-[11px] font-bold text-[#d97706] tabular-nums">({unreadAdminCount})</span>
+              <span className="absolute -top-0.5 -left-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#d97706] text-white text-[9px] font-bold grid place-items-center tabular-nums">
+                {unreadAdminCount}
+              </span>
             )}
           </button>
 
@@ -614,14 +616,16 @@ export const MainWorkspace: React.FC<Props> = ({
             type="button"
             onClick={() => navTo('notifications')}
             title="الإشعارات"
-            className={`relative px-3 py-2 rounded-full text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+            aria-label="الإشعارات"
+            className={`relative w-9 h-9 rounded-full grid place-items-center transition-colors cursor-pointer ${
               section === 'notifications' ? 'bg-[#eef4fd] text-[#0a63e0]' : 'text-[#5f6470] hover:bg-[#f6f7f9]'
             }`}
           >
-            <Bell className="w-4 h-4" />
-            <span className="hidden md:inline">الإشعارات</span>
+            <Bell className="w-[18px] h-[18px]" />
             {unreadNotifCount > 0 && (
-              <span className="text-[11px] font-bold text-[#dc2626] tabular-nums">({unreadNotifCount})</span>
+              <span className="absolute -top-0.5 -left-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#dc2626] text-white text-[9px] font-bold grid place-items-center tabular-nums">
+                {unreadNotifCount}
+              </span>
             )}
           </button>
         </div>
@@ -629,7 +633,7 @@ export const MainWorkspace: React.FC<Props> = ({
 
       {toast && (
         <div
-          className={`fixed bottom-5 left-5 z-50 px-5 py-3 rounded-2xl text-sm font-medium border shadow-lg mithaq-enter ${
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-[440px] z-50 px-4 py-3 rounded-2xl text-xs font-medium border shadow-lg text-center mithaq-enter ${
             toast.type === 'ok'
               ? 'bg-[#0b1a45] text-white border-[#0b1a45]'
               : 'bg-[#fef2f2] text-[#991b1b] border-[#fecaca]'
@@ -639,70 +643,79 @@ export const MainWorkspace: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="flex flex-1 max-w-[1440px] w-full mx-auto">
-        {sidebarOpen && (
+      {/* Slide-over phone drawer scoped cleanly inside 480px frame */}
+      {sidebarOpen && (
+        <div className="fixed inset-y-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-40">
           <div
-            className="fixed inset-0 bg-black/35 z-30 lg:hidden"
+            className="absolute inset-0 bg-black/40 backdrop-blur-[1px]"
             onClick={() => setSidebarOpen(false)}
           />
-        )}
-        <aside
-          className={`fixed lg:sticky top-16 right-0 z-40 h-[calc(100vh-64px)] w-68 bg-white border-l border-[#e7e9ee] p-4 flex flex-col justify-between transition-transform duration-200 lg:translate-x-0 ${
-            sidebarOpen ? 'translate-x-0' : 'translate-x-full'
-          }`}
-        >
-          <div className="space-y-4 overflow-y-auto">
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#f6f7f9]">
-              <UnifiedAvatar gender={profile.gender} size={42} />
-              <div className="min-w-0">
-                <div className="font-bold text-sm text-[#111318] truncate">{profile.displayName}</div>
-                <div dir="ltr" className="text-[11px] text-[#5f6470] truncate text-right">{handle}</div>
+          <aside className="absolute top-0 right-0 h-[100dvh] w-[min(280px,84%)] bg-white border-l border-[#e7e9ee] p-4 pt-5 flex flex-col justify-between shadow-2xl mithaq-enter">
+            <div className="space-y-4 overflow-y-auto">
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#f6f7f9] flex-1 min-w-0">
+                  <UnifiedAvatar gender={profile.gender} size={38} />
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-[#111318] truncate">{profile.displayName}</div>
+                    <div dir="ltr" className="text-[11px] text-[#5f6470] truncate text-right">{handle}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="إغلاق القائمة"
+                  className="w-8 h-8 rounded-full bg-[#f6f7f9] grid place-items-center text-[#5f6470] shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
+
+              <nav className="space-y-1 text-sm">
+                {[
+                  { id: 'discover', label: 'تصفح الملفات المتوافقة', icon: Search, action: () => navTo('discover') },
+                  { id: 'profile', label: 'الملف الشخصي', icon: User, action: () => navTo('profile') },
+                  { id: 'edit', label: 'تعديل المعلومات', icon: SlidersHorizontal, action: onEditFullProfile },
+                  { id: 'requests', label: 'طلبات الزواج', icon: HeartHandshake, action: () => navTo('requests') },
+                  { id: 'prefs', label: 'تفضيلات البحث', icon: Filter, action: () => { setSection('discover'); setSidebarOpen(false); setDiscoverStarted(true); setShowFilters(true); } },
+                  { id: 'privacy', label: 'إعدادات الخصوصية', icon: Lock, action: () => navTo('privacy') },
+                  { id: 'account', label: 'إعدادات الحساب', icon: Settings, action: () => navTo('account') },
+                  { id: 'blocks', label: 'المحظورون', icon: UserX, action: () => navTo('blocks') },
+                  { id: 'help', label: 'المساعدة', icon: HelpCircle, action: () => onOpenLegal('help') },
+                  { id: 'policy', label: 'سياسة الخصوصية', icon: Shield, action: () => onOpenLegal('privacy') },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const active = section === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={item.action}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition-colors cursor-pointer ${
+                        active ? 'bg-[#eef4fd] text-[#0a63e0]' : 'text-[#383c47] hover:bg-[#f6f7f9]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
 
-            <nav className="space-y-1 text-sm">
-              {[
-                { id: 'discover', label: 'تصفح الملفات المتوافقة', icon: Search, action: () => navTo('discover') },
-                { id: 'profile', label: 'الملف الشخصي', icon: User, action: () => navTo('profile') },
-                { id: 'edit', label: 'تعديل المعلومات', icon: SlidersHorizontal, action: onEditFullProfile },
-                { id: 'requests', label: 'طلبات الزواج', icon: HeartHandshake, action: () => navTo('requests') },
-                { id: 'prefs', label: 'تفضيلات البحث', icon: Filter, action: () => { setSection('discover'); setSidebarOpen(false); setDiscoverStarted(true); setShowFilters(true); } },
-                { id: 'privacy', label: 'إعدادات الخصوصية', icon: Lock, action: () => navTo('privacy') },
-                { id: 'account', label: 'إعدادات الحساب', icon: Settings, action: () => navTo('account') },
-                { id: 'blocks', label: 'المحظورون', icon: UserX, action: () => navTo('blocks') },
-                { id: 'help', label: 'المساعدة', icon: HelpCircle, action: () => onOpenLegal('help') },
-                { id: 'policy', label: 'سياسة الخصوصية', icon: Shield, action: () => onOpenLegal('privacy') },
-              ].map((item) => {
-                const Icon = item.icon;
-                const active = section === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={item.action}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium transition-colors cursor-pointer ${
-                      active ? 'bg-[#eef4fd] text-[#0a63e0]' : 'text-[#383c47] hover:bg-[#f6f7f9]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#b91c1c] hover:bg-[#fef2f2] transition-colors cursor-pointer mt-3"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>تسجيل الخروج</span>
+            </button>
+          </aside>
+        </div>
+      )}
 
-          <button
-            type="button"
-            onClick={onLogout}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#b91c1c] hover:bg-[#fef2f2] transition-colors cursor-pointer mt-4"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>تسجيل الخروج</span>
-          </button>
-        </aside>
-
-        <main className="flex-1 min-w-0 p-4 md:p-6 lg:p-8">
+      <div className="flex flex-1 w-full">
+        <main className="flex-1 min-w-0 p-3.5">
           {/* ---------- DISCOVER (Hidden Launcher -> Animated Search -> Layered Stack) ---------- */}
           {section === 'discover' && (() => {
             const visibleCards = showSavedOnly
@@ -758,26 +771,26 @@ export const MainWorkspace: React.FC<Props> = ({
 
             if (!discoverStarted) {
               return (
-                <div className="min-h-[68vh] flex items-center justify-center py-6 px-2">
-                  <div className="mithaq-enter max-w-xl w-full bg-white rounded-[36px] border border-[#e0e7f2] p-8 md:p-11 text-center space-y-7 shadow-[0_24px_60px_-34px_rgba(11,26,69,0.28)] relative overflow-hidden">
+                <div className="min-h-[calc(100dvh-100px)] flex items-center justify-center py-4">
+                  <div className="mithaq-enter w-full bg-white rounded-[28px] border border-[#e0e7f2] p-5 text-center space-y-6 shadow-[0_20px_50px_-30px_rgba(11,26,69,0.28)] relative overflow-hidden">
                     <div
-                      className="absolute -top-24 -left-24 w-56 h-56 rounded-full bg-[#35b6ff]/12 blur-3xl pointer-events-none"
+                      className="absolute -top-24 -left-24 w-48 h-48 rounded-full bg-[#35b6ff]/12 blur-3xl pointer-events-none"
                       aria-hidden="true"
                     />
                     <div
-                      className="absolute -bottom-24 -right-24 w-56 h-56 rounded-full bg-[#d8b25a]/14 blur-3xl pointer-events-none"
+                      className="absolute -bottom-24 -right-24 w-48 h-48 rounded-full bg-[#d8b25a]/14 blur-3xl pointer-events-none"
                       aria-hidden="true"
                     />
 
-                    <div className="relative space-y-4">
-                      <div className="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-br from-[#0b1a45] via-[#0a63e0] to-[#35b6ff] text-white grid place-items-center shadow-[0_14px_30px_-10px_rgba(10,99,224,0.55)] mithaq-float">
-                        <Layers className="w-9 h-9" />
+                    <div className="relative space-y-3.5">
+                      <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-[#0b1a45] via-[#0a63e0] to-[#35b6ff] text-white grid place-items-center shadow-[0_14px_30px_-10px_rgba(10,99,224,0.55)] mithaq-float">
+                        <Layers className="w-8 h-8" />
                       </div>
                       <div className="space-y-2">
-                        <h1 className="text-3xl md:text-4xl font-bold text-[#0b1a45] tracking-tight">
+                        <h1 className="text-2xl font-bold text-[#0b1a45] tracking-tight">
                           اكتشف الأنسب لك
                         </h1>
-                        <p className="text-sm text-[#5f6470] leading-7 max-w-md mx-auto">
+                        <p className="text-sm text-[#5f6470] leading-7">
                           {profile.gender === 'male'
                             ? 'تصفّح ملفات النساء المتوافقة معك بهدوء وخصوصية عبر طبقات توافق متبادلة مبنية على القيم وأسلوب الحياة — بدون صور شخصية.'
                             : 'تصفّحي ملفات الرجال المتوافقة معك بهدوء وخصوصية عبر طبقات توافق متبادلة مبنية على القيم وأسلوب الحياة — بدون صور شخصية.'}
@@ -785,38 +798,38 @@ export const MainWorkspace: React.FC<Props> = ({
                       </div>
                     </div>
 
-                    <div className="relative flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                    <div className="relative flex flex-col items-stretch justify-center gap-2.5 pt-1">
                       <button
                         type="button"
                         onClick={() => startSearchWith('opposite')}
-                        className="mithaq-btn-primary w-full sm:w-auto px-9 py-4 rounded-full bg-[#0a63e0] text-white font-bold text-base flex items-center justify-center gap-2.5 shadow-[0_14px_32px_-12px_rgba(10,99,224,0.65)] cursor-pointer"
+                        className="mithaq-btn-primary w-full px-6 py-3.5 rounded-full bg-[#0a63e0] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-[0_14px_32px_-12px_rgba(10,99,224,0.65)] cursor-pointer"
                       >
-                        <Sparkles className="w-5 h-5" />
+                        <Sparkles className="w-4 h-4" />
                         <span>ابدأ البحث عن الأنسب لي</span>
                       </button>
                       <button
                         type="button"
                         onClick={onEditFullProfile}
-                        className="w-full sm:w-auto px-6 py-4 rounded-full bg-[#f6f7f9] border border-[#e7e9ee] text-[#111318] text-sm font-semibold hover:border-[#0a63e0]/40 transition-colors cursor-pointer"
+                        className="w-full px-6 py-3.5 rounded-full bg-[#f6f7f9] border border-[#e7e9ee] text-[#111318] text-sm font-semibold hover:border-[#0a63e0]/40 transition-colors cursor-pointer"
                       >
                         {lineageCount >= 3 ? 'تحديث معايير الدقة' : 'أكمل القيم والتصنيفات'}
                       </button>
                     </div>
 
-                    <div className="relative grid grid-cols-3 gap-3 pt-5 border-t border-[#eef2f8] text-xs text-[#5f6470]">
+                    <div className="relative grid grid-cols-3 gap-2 pt-4 border-t border-[#eef2f8] text-[11px] text-[#5f6470]">
                       <div>
-                        <div className="font-bold text-[#0b1a45] text-sm">6 محاور</div>
-                        <div className="mt-0.5">تحليل توافق دقيق</div>
+                        <div className="font-bold text-[#0b1a45] text-xs">6 محاور</div>
+                        <div className="mt-0.5">تحليل دقيق</div>
                       </div>
                       <div>
-                        <div className="font-bold text-[#0b1a45] text-sm">طبقات هادئة</div>
+                        <div className="font-bold text-[#0b1a45] text-xs">طبقات هادئة</div>
                         <div className="mt-0.5">بطاقة تلو الأخرى</div>
                       </div>
                       <div>
-                        <div className="font-bold text-[#0b1a45] text-sm">
+                        <div className="font-bold text-[#0b1a45] text-xs">
                           {profile.gender === 'male' ? 'نساء فقط' : 'رجال فقط'}
                         </div>
-                        <div className="mt-0.5">توافق ثنائي حصري</div>
+                        <div className="mt-0.5">توافق حصري</div>
                       </div>
                     </div>
                   </div>
@@ -825,12 +838,12 @@ export const MainWorkspace: React.FC<Props> = ({
             }
 
             return (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 {/* Animated Search Bar & Controls */}
-                <div className="mithaq-search-reveal bg-white rounded-[30px] border border-[#dfe6f2] p-4 sm:p-5 shadow-[0_12px_32px_-24px_rgba(11,26,69,0.28)] space-y-4">
-                  <div className="flex flex-wrap items-center gap-2.5">
+                <div className="mithaq-search-reveal bg-white rounded-[24px] border border-[#dfe6f2] p-3.5 shadow-[0_12px_32px_-24px_rgba(11,26,69,0.28)] space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div
-                      className={`flex-1 min-w-[210px] flex items-center gap-2.5 px-4 py-3 rounded-full bg-[#f4f7fc] border border-[#dbe4f3] focus-within:bg-white focus-within:border-[#0a63e0] transition-all ${
+                      className={`flex-1 min-w-0 flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-[#f4f7fc] border border-[#dbe4f3] focus-within:bg-white focus-within:border-[#0a63e0] transition-all ${
                         loadingDiscover ? 'mithaq-search-scan' : ''
                       }`}
                     >
@@ -987,7 +1000,7 @@ export const MainWorkspace: React.FC<Props> = ({
 
                 {/* Expandable Advanced Filters */}
                 {showFilters && (
-                  <div className="bg-white rounded-[28px] border border-[#e7e9ee] p-5 md:p-6 grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mithaq-search-reveal">
+                  <div className="bg-white rounded-[24px] border border-[#e7e9ee] p-4 grid grid-cols-1 gap-3.5 mithaq-search-reveal">
                     <label className="space-y-1">
                       <span className="text-xs font-medium text-[#5f6470]">المحافظة</span>
                       <select
@@ -1042,7 +1055,7 @@ export const MainWorkspace: React.FC<Props> = ({
                       </select>
                     </label>
                     <label className="space-y-1">
-                      <span className="text-xs font-medium text-[#5f6470]">الاستعداد للزواج</span>
+                      <span className="text-xs font-medium text-[#5f6470]">الاستعداد للزواج الحقيقي بعد الموافقة</span>
                       <select
                         value={filters.marriageReadiness}
                         onChange={(e) => setFilters({ ...filters, marriageReadiness: e.target.value })}
@@ -1119,7 +1132,7 @@ export const MainWorkspace: React.FC<Props> = ({
                         ))}
                       </select>
                     </label>
-                    <label className="space-y-1 sm:col-span-2">
+                    <label className="space-y-1">
                       <span className="text-xs font-medium text-[#5f6470]">توقيت الأطفال وتخطيط الأسرة</span>
                       <select
                         value={filters.childrenTiming}
@@ -1170,7 +1183,7 @@ export const MainWorkspace: React.FC<Props> = ({
                       </select>
                     </label>
 
-                    <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap justify-between items-center gap-3 pt-2 border-t border-[#e7e9ee]">
+                    <div className="flex flex-col gap-3 pt-2 border-t border-[#e7e9ee]">
                       <label className="flex items-center gap-3 text-xs text-[#5f6470]">
                         <span>الحد الأدنى لنسبة التوافق:</span>
                         <input
@@ -1211,7 +1224,7 @@ export const MainWorkspace: React.FC<Props> = ({
 
                 {loadingDiscover ? (
                   <div className="max-w-xl mx-auto space-y-3 py-6">
-                    <div className="h-[420px] rounded-[34px] bg-white border border-[#e0e7f2] mithaq-search-scan p-7 flex flex-col justify-between">
+                    <div className="h-[340px] rounded-[28px] bg-white border border-[#e0e7f2] mithaq-search-scan p-5 flex flex-col justify-between">
                       <div className="flex items-center gap-3">
                         <div className="w-14 h-14 rounded-full bg-[#eef2f8]" />
                         <div className="space-y-2 flex-1">
@@ -1248,26 +1261,26 @@ export const MainWorkspace: React.FC<Props> = ({
                   </div>
                 ) : viewMode === 'layers' && activeCard ? (
                   /* ---------- LAYERED STACK VIEW ---------- */
-                  <div className="max-w-2xl mx-auto space-y-5 pt-2">
+                  <div className="space-y-4 pt-1">
                     <div className="flex items-center justify-between text-xs text-[#5f6470] px-1">
                       <span className="font-semibold text-[#0b1a45] tabular-nums">
                         الطبقة {safeIdx + 1} من {visibleCards.length}
                       </span>
-                      <span>اضغط على أزرار الطبقة للتفاعل المباشر</span>
+                      <span>اضغط على أزرار الطبقة</span>
                     </div>
 
-                    <div className="relative pb-7 pt-1">
+                    <div className="relative pb-6 pt-1">
                       {/* Back Layer 2 */}
                       {stackNext2 && (
                         <div
-                          className="absolute inset-x-7 top-6 bottom-0 rounded-[34px] bg-[#edf2fa] border border-[#d6e0f0] pointer-events-none transition-all duration-300"
+                          className="absolute inset-x-5 top-5 bottom-0 rounded-[28px] bg-[#edf2fa] border border-[#d6e0f0] pointer-events-none transition-all duration-300"
                           aria-hidden="true"
                         />
                       )}
                       {/* Back Layer 1 */}
                       {stackNext1 && (
                         <div
-                          className="absolute inset-x-3.5 top-3 bottom-3 rounded-[34px] bg-[#f8faff] border border-[#d8e3f4] pointer-events-none shadow-sm transition-all duration-300"
+                          className="absolute inset-x-2.5 top-2.5 bottom-2.5 rounded-[28px] bg-[#f8faff] border border-[#d8e3f4] pointer-events-none shadow-sm transition-all duration-300"
                           aria-hidden="true"
                         />
                       )}
@@ -1275,7 +1288,7 @@ export const MainWorkspace: React.FC<Props> = ({
                       {/* Active Front Layer Card */}
                       <article
                         key={activeCard.id}
-                        className={`relative z-10 mithaq-layer-front bg-white rounded-[34px] border border-[#d7e1f1] p-6 sm:p-7 shadow-[0_26px_58px_-32px_rgba(11,26,69,0.34)] space-y-5 ${
+                        className={`relative z-10 mithaq-layer-front bg-white rounded-[28px] border border-[#d7e1f1] p-4 shadow-[0_22px_50px_-28px_rgba(11,26,69,0.34)] space-y-4 ${
                           layerExit === 'left'
                             ? 'mithaq-layer-exit-left'
                             : layerExit === 'right'
@@ -1284,7 +1297,7 @@ export const MainWorkspace: React.FC<Props> = ({
                         }`}
                       >
                         {/* Layer Header */}
-                        <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-start justify-between gap-2.5">
                           <div className="flex items-center gap-3.5 min-w-0">
                             <div className="relative shrink-0">
                               <UnifiedAvatar gender={activeCard.gender} size={62} />
@@ -1480,13 +1493,13 @@ export const MainWorkspace: React.FC<Props> = ({
                   </div>
                 ) : (
                   /* ---------- GRID VIEW ---------- */
-                  <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                  <div className="grid grid-cols-1 gap-3.5">
                     {visibleCards.map((card, i) => (
                       <article
                         key={card.id}
                         style={{ animationDelay: `${Math.min(i * 40, 280)}ms` }}
                         onClick={() => setSelectedCard(card)}
-                        className="mithaq-enter group bg-white rounded-[28px] border border-[#e7e9ee] p-6 flex flex-col gap-4 hover:border-[#0a63e0]/45 transition-all cursor-pointer"
+                        className="mithaq-enter group bg-white rounded-[24px] border border-[#e7e9ee] p-4 flex flex-col gap-3.5 hover:border-[#0a63e0]/45 transition-all cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
@@ -1572,74 +1585,324 @@ export const MainWorkspace: React.FC<Props> = ({
           })()}
 
           {/* ---------- PROFILE ---------- */}
-          {section === 'profile' && (
-            <div className="max-w-2xl space-y-6">
-              <div className="bg-white rounded-[32px] border border-[#e7e9ee] p-7 space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <UnifiedAvatar gender={profile.gender} size={68} />
-                    <div>
-                      <h2 className="text-2xl font-bold">{profile.displayName}</h2>
-                      <p className="text-sm text-[#5f6470]">
-                        {profile.age} سنة · {profile.governorate} · {profile.maritalStatus}
-                      </p>
+          {section === 'profile' && (() => {
+            const completionItems = [
+              Boolean(profile.displayName),
+              Boolean(profile.age && profile.governorate && profile.maritalStatus),
+              Boolean(profile.education && profile.occupation),
+              Boolean(profile.marriageReadiness),
+              Boolean(profile.housingType),
+              Boolean(profile.incomeStability),
+              Boolean(profile.religiosity && profile.religion),
+              Boolean(profile.hobbies.length > 0),
+              Boolean(profile.globalLifestyle && Object.values(profile.globalLifestyle).some((v) => (Array.isArray(v) ? v.length > 0 : Boolean(v)))),
+              Boolean(profile.preferences?.priorities?.length > 0),
+            ];
+            const completionPct = Math.round(
+              (completionItems.filter(Boolean).length / completionItems.length) * 100
+            );
+            const sortedPriorities = [...(profile.preferences?.priorities || [])].sort(
+              (a, b) => a.rank - b.rank
+            );
+            return (
+              <div className="space-y-4">
+                {/* 0. Hero Summary & Quick Animated Actions */}
+                <div className="mithaq-enter rounded-[26px] bg-gradient-to-l from-[#0b1a45] via-[#102561] to-[#0a49b5] text-white p-5 shadow-[0_18px_40px_-22px_rgba(11,26,69,0.55)] space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="p-1 rounded-full bg-white/15 ring-2 ring-white/25 shrink-0">
+                        <UnifiedAvatar gender={profile.gender} size={72} />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-2xl sm:text-3xl font-bold truncate">{profile.displayName}</h2>
+                        <p className="text-sm text-white/80 mt-1 tabular-nums">
+                          {profile.age} سنة · {profile.governorate} · {profile.maritalStatus}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={onEditFullProfile}
+                        className="mithaq-btn-primary px-5 py-2.5 rounded-full bg-white text-[#0b1a45] text-sm font-bold hover:bg-[#eef4fd] cursor-pointer shadow-sm"
+                      >
+                        تعديل الملف الكامل
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSection('discover')}
+                        className="mithaq-icon-btn px-4 py-2.5 rounded-full bg-white/15 border border-white/25 text-white text-xs font-semibold hover:bg-white/25 cursor-pointer flex items-center gap-1.5"
+                      >
+                        <Sparkles className="w-4 h-4" />
+                        <span>الأنسب لي</span>
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onEditFullProfile}
-                    className="px-5 py-2.5 rounded-full bg-[#0a63e0] text-white text-sm font-semibold cursor-pointer"
-                  >
-                    تعديل المعلومات
-                  </button>
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3 text-sm pt-4 border-t border-[#e7e9ee]">
-                  <div><span className="text-[#5f6470]">التحصيل الدراسي:</span> <strong>{profile.education}</strong></div>
-                  <div><span className="text-[#5f6470]">العمل:</span> <strong>{profile.occupation}</strong></div>
-                  <div><span className="text-[#5f6470]">الطول:</span> <strong className="tabular-nums">{profile.heightCm} سم</strong></div>
-                  <div><span className="text-[#5f6470]">الالتزام الديني:</span> <strong>{profile.religiosity}</strong></div>
-                  <div><span className="text-[#5f6470]">الديانة:</span> <strong>{profile.religion}</strong></div>
-                  {viewerIsShia && profile.lineage && <div><span className="text-[#5f6470]">النسب:</span> <strong>{profile.lineage}</strong></div>}
-                  {profile.hasChildren === true && (
-                    <div>
-                      <span className="text-[#5f6470]">الأولاد:</span>{' '}
-                      <strong className="tabular-nums">
-                        {profile.childrenCount ? `${profile.childrenCount} ولد` : 'يوجد أولاد'}
-                        {profile.childrenCustody ? ` (${profile.childrenCustody})` : ''}
-                      </strong>
+
+                  {/* Completion Meter */}
+                  <div className="pt-4 border-t border-white/15 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-white/85 font-medium">نسبة اكتمال الملف الشخصي</span>
+                      <span className="font-bold tabular-nums">{completionPct}%</span>
                     </div>
-                  )}
-                  {profile.marriageReadiness && <div><span className="text-[#5f6470]">الاستعداد للزواج:</span> <strong>{profile.marriageReadiness}</strong></div>}
-                  {profile.housingType && <div><span className="text-[#5f6470]">وضع السكن:</span> <strong>{profile.housingType}</strong></div>}
-                  {profile.incomeStability && <div><span className="text-[#5f6470]">الاستقرار المادي:</span> <strong>{profile.incomeStability}</strong></div>}
-                  {profile.ethnicity && <div><span className="text-[#5f6470]">القومية:</span> <strong>{profile.ethnicity}</strong></div>}
-                  {profile.gender === 'female' && profile.hijabStyle && <div><span className="text-[#5f6470]">طبيعة الحجاب:</span> <strong>{profile.hijabStyle}</strong></div>}
-                  <div><span className="text-[#5f6470]">حالة استقبال الطلبات:</span> <strong>{profile.acceptingRequests ? 'مفتوحة' : 'متوقفة مؤقتاً'}</strong></div>
+                    <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-l from-[#60a5fa] to-[#f4d58a] transition-all duration-700 ease-out"
+                        style={{ width: `${completionPct}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
+
+                {/* 1. Basic Identity */}
+                <section className="mithaq-enter bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-full bg-[#eef4fd] text-[#0a63e0] text-xs font-bold grid place-items-center tabular-nums">1</span>
+                    <h3 className="text-base font-bold text-[#111318]">المعلومات الأساسية والهوية</h3>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4] transition-transform hover:-translate-y-0.5">
+                      <div className="text-[11px] text-[#5f6470]">العمر</div>
+                      <div className="font-bold text-[#111318] mt-1 tabular-nums">{profile.age} سنة</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4] transition-transform hover:-translate-y-0.5">
+                      <div className="text-[11px] text-[#5f6470]">المحافظة</div>
+                      <div className="font-bold text-[#111318] mt-1">{profile.governorate}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4] transition-transform hover:-translate-y-0.5">
+                      <div className="text-[11px] text-[#5f6470]">الحالة الاجتماعية</div>
+                      <div className="font-bold text-[#111318] mt-1">{profile.maritalStatus}</div>
+                    </div>
+                    {profile.ethnicity && (
+                      <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4] transition-transform hover:-translate-y-0.5">
+                        <div className="text-[11px] text-[#5f6470]">القومية</div>
+                        <div className="font-bold text-[#111318] mt-1">{profile.ethnicity}</div>
+                      </div>
+                    )}
+                    {profile.hasChildren === true && (
+                      <div className="p-3.5 rounded-2xl bg-[#fff7ed] border border-[#fed7aa] sm:col-span-2 transition-transform hover:-translate-y-0.5">
+                        <div className="text-[11px] text-[#b45309]">الأولاد</div>
+                        <div className="font-bold text-[#9a3412] mt-1 tabular-nums">
+                          {profile.childrenCount ? `${profile.childrenCount} ولد` : 'يوجد أولاد'}
+                          {profile.childrenCustody ? ` · ${profile.childrenCustody}` : ''}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* 2. Education, Work & Stability */}
+                <section className="mithaq-enter bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-full bg-[#eef4fd] text-[#0a63e0] text-xs font-bold grid place-items-center tabular-nums">2</span>
+                    <h3 className="text-base font-bold text-[#111318]">التعليم والعمل والاستعداد للزواج</h3>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                      <div className="text-[11px] text-[#5f6470]">التحصيل الدراسي</div>
+                      <div className="font-bold text-[#111318] mt-1">{profile.education}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                      <div className="text-[11px] text-[#5f6470]">العمل</div>
+                      <div className="font-bold text-[#111318] mt-1">{profile.occupation}</div>
+                    </div>
+                    {profile.incomeStability && (
+                      <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                        <div className="text-[11px] text-[#5f6470]">الاستقرار المادي</div>
+                        <div className="font-bold text-[#111318] mt-1">{profile.incomeStability}</div>
+                      </div>
+                    )}
+                    {profile.housingType && (
+                      <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                        <div className="text-[11px] text-[#5f6470]">وضع السكن</div>
+                        <div className="font-bold text-[#111318] mt-1">{profile.housingType}</div>
+                      </div>
+                    )}
+                    {profile.marriageReadiness && (
+                      <div className="p-3.5 rounded-2xl bg-[#eef4fd] border border-[#cfe0fa] sm:col-span-2">
+                        <div className="text-[11px] text-[#0a63e0] font-medium">الاستعداد للزواج الحقيقي بعد الموافقة</div>
+                        <div className="font-bold text-[#0b1a45] mt-1">{profile.marriageReadiness}</div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* 3. Personal & Religious Traits */}
+                <section className="mithaq-enter bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-full bg-[#eef4fd] text-[#0a63e0] text-xs font-bold grid place-items-center tabular-nums">3</span>
+                    <h3 className="text-base font-bold text-[#111318]">المواصفات الشخصية والدينية</h3>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                      <div className="text-[11px] text-[#5f6470]">الطول</div>
+                      <div className="font-bold text-[#111318] mt-1 tabular-nums">{profile.heightCm} سم</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                      <div className="text-[11px] text-[#5f6470]">الديانة</div>
+                      <div className="font-bold text-[#111318] mt-1">{profile.religion}</div>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                      <div className="text-[11px] text-[#5f6470]">الالتزام الديني</div>
+                      <div className="font-bold text-[#111318] mt-1">{profile.religiosity}</div>
+                    </div>
+                    {viewerIsShia && profile.lineage && (
+                      <div className="p-3.5 rounded-2xl bg-[#eef4fd] border border-[#cfe0fa]">
+                        <div className="text-[11px] text-[#0a63e0]">النسب</div>
+                        <div className="font-bold text-[#0b1a45] mt-1">{profile.lineage}</div>
+                      </div>
+                    )}
+                    {profile.gender === 'female' && profile.hijabStyle && (
+                      <div className="p-3.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4] col-span-2 sm:col-span-2">
+                        <div className="text-[11px] text-[#5f6470]">طبيعة الحجاب</div>
+                        <div className="font-bold text-[#111318] mt-1">{profile.hijabStyle}</div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* 4. Values & Lifestyle */}
                 {profile.globalLifestyle && Object.values(profile.globalLifestyle).some((v) => (Array.isArray(v) ? v.length > 0 : Boolean(v))) && (
-                  <div className="pt-4 border-t border-[#e7e9ee] space-y-2">
-                    <div className="text-xs font-bold text-[#0b1a45]">القيم ونمط الحياة</div>
-                    <div className="grid sm:grid-cols-2 gap-2 text-xs text-[#383c47]">
-                      {profile.globalLifestyle.communicationStyle && <div>• التواصل: {profile.globalLifestyle.communicationStyle}</div>}
-                      {profile.globalLifestyle.conflictResolution && <div>• الخلافات: {profile.globalLifestyle.conflictResolution}</div>}
-                      {profile.globalLifestyle.financialStyle && <div>• المالية: {profile.globalLifestyle.financialStyle}</div>}
-                      {profile.globalLifestyle.childrenTiming && <div>• الأطفال: {profile.globalLifestyle.childrenTiming}</div>}
-                      {profile.globalLifestyle.smokingHabit && <div>• التدخين: {profile.globalLifestyle.smokingHabit}</div>}
+                  <section className="mithaq-enter bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-4">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-7 h-7 rounded-full bg-[#eef4fd] text-[#0a63e0] text-xs font-bold grid place-items-center tabular-nums">4</span>
+                      <h3 className="text-base font-bold text-[#111318]">القيم ونمط الحياة</h3>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
+                      {profile.globalLifestyle.communicationStyle && (
+                        <div className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                          <div className="text-[10px] text-[#5f6470]">أسلوب التواصل</div>
+                          <div className="font-semibold text-[#111318] mt-0.5">{profile.globalLifestyle.communicationStyle}</div>
+                        </div>
+                      )}
+                      {profile.globalLifestyle.conflictResolution && (
+                        <div className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                          <div className="text-[10px] text-[#5f6470]">إدارة الخلافات</div>
+                          <div className="font-semibold text-[#111318] mt-0.5">{profile.globalLifestyle.conflictResolution}</div>
+                        </div>
+                      )}
+                      {profile.globalLifestyle.financialStyle && (
+                        <div className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                          <div className="text-[10px] text-[#5f6470]">الإدارة المالية</div>
+                          <div className="font-semibold text-[#111318] mt-0.5">{profile.globalLifestyle.financialStyle}</div>
+                        </div>
+                      )}
+                      {profile.globalLifestyle.childrenTiming && (
+                        <div className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                          <div className="text-[10px] text-[#5f6470]">توقيت الأطفال</div>
+                          <div className="font-semibold text-[#111318] mt-0.5">{profile.globalLifestyle.childrenTiming}</div>
+                        </div>
+                      )}
+                      {profile.globalLifestyle.smokingHabit && (
+                        <div className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]">
+                          <div className="text-[10px] text-[#5f6470]">التدخين</div>
+                          <div className="font-semibold text-[#111318] mt-0.5">{profile.globalLifestyle.smokingHabit}</div>
+                        </div>
+                      )}
                       {profile.globalLifestyle.languages && profile.globalLifestyle.languages.length > 0 && (
-                        <div>• اللغات: {profile.globalLifestyle.languages.join('، ')}</div>
+                        <div className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#eceff4] sm:col-span-2">
+                          <div className="text-[10px] text-[#5f6470]">اللغات</div>
+                          <div className="font-semibold text-[#111318] mt-0.5">{profile.globalLifestyle.languages.join(' · ')}</div>
+                        </div>
                       )}
                     </div>
-                  </div>
+                  </section>
                 )}
-                {profile.hobbies.length > 0 && (
-                  <div className="pt-4 border-t border-[#e7e9ee]">
-                    <div className="text-xs text-[#5f6470] mb-1">الهوايات والاهتمامات</div>
-                    <p className="text-sm">{profile.hobbies.join(' · ')}</p>
-                  </div>
+
+                {/* 5. Hobbies & Priorities */}
+                {(profile.hobbies.length > 0 || sortedPriorities.length > 0) && (
+                  <section className="mithaq-enter bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 space-y-5">
+                    {profile.hobbies.length > 0 && (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-7 h-7 rounded-full bg-[#eef4fd] text-[#0a63e0] text-xs font-bold grid place-items-center tabular-nums">5</span>
+                          <h3 className="text-base font-bold text-[#111318]">الهوايات والاهتمامات</h3>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {profile.hobbies.map((h) => (
+                            <span
+                              key={h}
+                              className="px-3 py-1.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-xs font-medium text-[#111318]"
+                            >
+                              {h}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {sortedPriorities.length > 0 && (
+                      <div className={`space-y-2.5 ${profile.hobbies.length > 0 ? 'pt-4 border-t border-[#e7e9ee]' : ''}`}>
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-7 h-7 rounded-full bg-[#eef4fd] text-[#0a63e0] text-xs font-bold grid place-items-center tabular-nums">
+                            {profile.hobbies.length > 0 ? 6 : 5}
+                          </span>
+                          <h3 className="text-base font-bold text-[#111318]">
+                            {profile.gender === 'female' ? 'ترتيب أولويات صفات الزوج المطلوب' : 'ترتيب أولويات مواصفات الزوجة المطلوبة'}
+                          </h3>
+                        </div>
+                        <div className="space-y-2">
+                          {sortedPriorities.map((item, idx) => {
+                            const lvl = item.priorityLevel ?? (item.mandatory ? 'essential' : 'preferred');
+                            const label = lvl === 'essential' ? 'شرط أساسي' : lvl === 'secondary' ? 'ثانوي' : 'تفضيلي';
+                            const badgeCls =
+                              lvl === 'essential'
+                                ? 'bg-[#0b1a45] text-white'
+                                : lvl === 'secondary'
+                                  ? 'bg-[#0a63e0] text-white'
+                                  : 'bg-[#eef2f7] text-[#383c47]';
+                            return (
+                              <div
+                                key={item.key}
+                                className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[#f6f7f9] border border-[#eceff4]"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-6 h-6 rounded-full bg-white border border-[#d6deec] text-[11px] font-bold text-[#0a63e0] grid place-items-center tabular-nums shrink-0">
+                                    {idx + 1}
+                                  </span>
+                                  <span className="text-sm font-semibold text-[#111318] break-words">{item.label}</span>
+                                </div>
+                                <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 ${badgeCls}`}>
+                                  {label}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </section>
                 )}
+
+                {/* Account Status & Animated Footer Actions */}
+                <section className="mithaq-enter bg-white rounded-[28px] border border-[#e7e9ee] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <div className="text-xs text-[#5f6470]">حالة استقبال الطلبات</div>
+                    <div className={`text-sm font-bold ${profile.acceptingRequests ? 'text-[#15803d]' : 'text-[#b45309]'}`}>
+                      {profile.acceptingRequests ? 'مفتوحة — يظهر ملفك للجنس الآخر فقط' : 'متوقفة مؤقتاً'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSection('privacy')}
+                      className="mithaq-icon-btn px-4 py-2.5 rounded-full bg-[#f6f7f9] border border-[#e2e8f2] text-xs font-semibold text-[#111318] hover:bg-[#eef4fd] hover:text-[#0a63e0] cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Shield className="w-4 h-4" />
+                      <span>إعدادات الخصوصية</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onEditFullProfile}
+                      className="mithaq-btn-primary px-5 py-2.5 rounded-full bg-[#0a63e0] text-white text-xs font-semibold hover:bg-[#0852ba] cursor-pointer"
+                    >
+                      تحديث بياناتي
+                    </button>
+                  </div>
+                </section>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ---------- MARRIAGE & FEATURE REQUESTS ---------- */}
           {section === 'requests' && (
@@ -2177,8 +2440,8 @@ export const MainWorkspace: React.FC<Props> = ({
 
           {/* ---------- PRIVACY SETTINGS ---------- */}
           {section === 'privacy' && (
-            <div className="max-w-2xl bg-white rounded-[32px] border border-[#e7e9ee] p-7 space-y-5">
-              <h1 className="text-2xl font-bold">إعدادات الخصوصية</h1>
+            <div className="bg-white rounded-[26px] border border-[#e7e9ee] p-4 space-y-4">
+              <h1 className="text-xl font-bold">إعدادات الخصوصية</h1>
               {[
                 { key: 'isHidden', label: 'إخفاء ملفي من نتائج البحث', desc: 'لن يظهر ملفك في البحث العام حتى تعيد إظهاره.' },
                 { key: 'acceptingRequests', label: 'استقبال طلبات الزواج الجديدة', desc: 'أوقف هذا الخيار مؤقتاً إذا كنت لا ترغب بتلقي طلبات جديدة.' },
@@ -2209,8 +2472,8 @@ export const MainWorkspace: React.FC<Props> = ({
 
           {/* ---------- BLOCKED USERS ---------- */}
           {section === 'blocks' && (
-            <div className="max-w-2xl bg-white rounded-[32px] border border-[#e7e9ee] p-7 space-y-4">
-              <h1 className="text-2xl font-bold">الحسابات المحظورة</h1>
+            <div className="bg-white rounded-[26px] border border-[#e7e9ee] p-4 space-y-3.5">
+              <h1 className="text-xl font-bold">الحسابات المحظورة</h1>
               {blocks.length === 0 ? (
                 <p className="text-sm text-[#5f6470]">لا توجد حسابات محظورة حالياً.</p>
               ) : (
@@ -2236,10 +2499,10 @@ export const MainWorkspace: React.FC<Props> = ({
 
           {/* ---------- ACCOUNT SETTINGS ---------- */}
           {section === 'account' && (
-            <div className="max-w-2xl space-y-6">
+            <div className="space-y-4">
               {isCurrentAccountHandlePassword() ? (
-                <form onSubmit={handleChangePassword} className="bg-white rounded-[32px] border border-[#e7e9ee] p-7 space-y-4">
-                  <h1 className="text-2xl font-bold">تغيير كلمة المرور</h1>
+                <form onSubmit={handleChangePassword} className="bg-white rounded-[26px] border border-[#e7e9ee] p-4 space-y-3.5">
+                  <h1 className="text-xl font-bold">تغيير كلمة المرور</h1>
                   <p className="text-xs text-[#5f6470]">
                     المعرّف الخاص بك: <span dir="ltr" className="font-mono font-bold text-[#111318]">{handle}</span>
                   </p>
@@ -2263,14 +2526,14 @@ export const MainWorkspace: React.FC<Props> = ({
                   />
                   <button
                     type="submit"
-                    className="px-7 py-3 rounded-full bg-[#0a63e0] text-white text-sm font-semibold cursor-pointer"
+                    className="w-full px-7 py-3 rounded-full bg-[#0a63e0] text-white text-sm font-semibold cursor-pointer"
                   >
                     حفظ كلمة المرور
                   </button>
                 </form>
               ) : (
-                <div className="bg-white rounded-[32px] border border-[#e7e9ee] p-7 space-y-2.5">
-                  <h1 className="text-2xl font-bold">أمان الحساب</h1>
+                <div className="bg-white rounded-[26px] border border-[#e7e9ee] p-4 space-y-2.5">
+                  <h1 className="text-xl font-bold">أمان الحساب</h1>
                   <p className="text-sm text-[#5f6470]">
                     المعرّف الخاص بك داخل المنصة: <span dir="ltr" className="font-mono font-bold text-[#111318]">{handle}</span>
                   </p>
@@ -2280,8 +2543,8 @@ export const MainWorkspace: React.FC<Props> = ({
                 </div>
               )}
 
-              <div className="bg-white rounded-[32px] border border-[#fecaca] p-7 space-y-3">
-                <h2 className="text-lg font-bold text-[#991b1b]">حذف الحساب نهائياً</h2>
+              <div className="bg-white rounded-[26px] border border-[#fecaca] p-4 space-y-3">
+                <h2 className="text-base font-bold text-[#991b1b]">حذف الحساب نهائياً</h2>
                 <p className="text-xs text-[#5f6470] leading-6">
                   سيؤدي هذا الإجراء إلى حذف حسابك وملفك الشخصي من Firebase نهائياً ولا يمكن التراجع عنه.
                 </p>
@@ -2335,6 +2598,11 @@ export const MainWorkspace: React.FC<Props> = ({
           }}
           onRequestFeatures={async (targetId) => {
             await requestFeatureView(targetId, profile.displayName, selectedCard.displayName);
+            setSelectedCard((prev) =>
+              prev && prev.id === targetId
+                ? { ...prev, featureRequestStatus: 'pending' }
+                : prev
+            );
             await Promise.all([loadDiscover(page), loadSecondaryData(true)]);
           }}
           onRespondMarriageRequest={async (reqId, status) => {

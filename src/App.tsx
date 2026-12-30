@@ -20,8 +20,10 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { LegalModal } from './components/LegalModal.tsx';
 import { MainWorkspace } from './components/MainWorkspace.tsx';
+import { NoIncomeLockModal } from './components/NoIncomeLockModal.tsx';
 import { OnboardingFemale } from './components/OnboardingFemale.tsx';
 import { OnboardingMale } from './components/OnboardingMale.tsx';
+import { getNoIncomeLockUntil } from './lib/incomeLock.ts';
 
 type AppView = 'landing' | 'onboarding' | 'edit_profile' | 'covenant' | 'workspace' | 'admin';
 
@@ -35,6 +37,7 @@ export default function App() {
   const [settings, setSettings] = useState<Partial<PlatformSettings>>({});
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | 'contribution' | 'help' | null>(null);
+  const [incomeLockUntil, setIncomeLockUntil] = useState<number | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [handle, setHandle] = useState('');
 
@@ -113,68 +116,81 @@ export default function App() {
   return (
     <ErrorBoundary>
       {view === 'admin' && (
-        <AdminDashboard
-          onExit={() => {
-            if (window.location.hash.toLowerCase() === '#admin') {
-              window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            }
-            setView(profile ? 'workspace' : 'landing');
-          }}
-          onSettingsChanged={(next) => setSettings(next)}
-        />
-      )}
-
-      {view === 'landing' && (
-        <LandingPage
-          settings={settings}
-          onRegister={() => setAuthModal('register')}
-          onLogin={() => setAuthModal('login')}
-          onOpenAdmin={() => {
-            window.location.hash = 'admin';
-            setView('admin');
-          }}
-          onOpenLegal={(tab) => setLegalModal(tab)}
-        />
-      )}
-
-      {(view === 'onboarding' || view === 'edit_profile') && profile && (
-        profile.gender === 'male' ? (
-          <OnboardingMale
-            initialProfile={profile}
-            settings={settings}
-            isEditing={view === 'edit_profile'}
-            onSave={(p) => handleSaveProfile(p, view === 'edit_profile')}
-            onCancel={view === 'edit_profile' ? () => setView('workspace') : undefined}
+        <div className="min-h-screen w-full bg-[#f6f7f9]">
+          <AdminDashboard
+            onExit={() => {
+              if (window.location.hash.toLowerCase() === '#admin') {
+                window.history.replaceState(null, '', window.location.pathname + window.location.search);
+              }
+              setView(profile ? 'workspace' : 'landing');
+            }}
+            onSettingsChanged={(next) => setSettings(next)}
           />
-        ) : (
-          <OnboardingFemale
-            initialProfile={profile}
-            settings={settings}
-            isEditing={view === 'edit_profile'}
-            onSave={(p) => handleSaveProfile(p, view === 'edit_profile')}
-            onCancel={view === 'edit_profile' ? () => setView('workspace') : undefined}
-          />
-        )
+        </div>
       )}
 
-      {view === 'covenant' && profile && (
-        <CovenantPage
-          logoUrl={settings.logoUrl}
-          onAccept={handleAcceptCovenant}
-          onLogout={() => void handleLogout()}
-        />
-      )}
+      {view !== 'admin' && (
+        <div className="mithaq-mobile-shell">
+          {view === 'landing' && (
+            <LandingPage
+              settings={settings}
+              onRegister={() => {
+                const locked = getNoIncomeLockUntil();
+                if (locked) {
+                  setIncomeLockUntil(locked);
+                  return;
+                }
+                setAuthModal('register');
+              }}
+              onLogin={() => setAuthModal('login')}
+              onOpenAdmin={() => {
+                window.location.hash = 'admin';
+                setView('admin');
+              }}
+              onOpenLegal={(tab) => setLegalModal(tab)}
+            />
+          )}
 
-      {view === 'workspace' && profile && (
-        <MainWorkspace
-          profile={profile}
-          handle={handle}
-          settings={settings}
-          onProfileUpdated={(next) => setProfile(next)}
-          onEditFullProfile={() => setView('edit_profile')}
-          onOpenLegal={(tab) => setLegalModal(tab)}
-          onLogout={() => void handleLogout()}
-        />
+          {(view === 'onboarding' || view === 'edit_profile') && profile && (
+            profile.gender === 'male' ? (
+              <OnboardingMale
+                initialProfile={profile}
+                settings={settings}
+                isEditing={view === 'edit_profile'}
+                onSave={(p) => handleSaveProfile(p, view === 'edit_profile')}
+                onCancel={view === 'edit_profile' ? () => setView('workspace') : undefined}
+              />
+            ) : (
+              <OnboardingFemale
+                initialProfile={profile}
+                settings={settings}
+                isEditing={view === 'edit_profile'}
+                onSave={(p) => handleSaveProfile(p, view === 'edit_profile')}
+                onCancel={view === 'edit_profile' ? () => setView('workspace') : undefined}
+              />
+            )
+          )}
+
+          {view === 'covenant' && profile && (
+            <CovenantPage
+              logoUrl={settings.logoUrl}
+              onAccept={handleAcceptCovenant}
+              onLogout={() => void handleLogout()}
+            />
+          )}
+
+          {view === 'workspace' && profile && (
+            <MainWorkspace
+              profile={profile}
+              handle={handle}
+              settings={settings}
+              onProfileUpdated={(next) => setProfile(next)}
+              onEditFullProfile={() => setView('edit_profile')}
+              onOpenLegal={(tab) => setLegalModal(tab)}
+              onLogout={() => void handleLogout()}
+            />
+          )}
+        </div>
       )}
 
       {authModal && (
@@ -192,6 +208,13 @@ export default function App() {
           initialTab={legalModal}
           settings={settings}
           onClose={() => setLegalModal(null)}
+        />
+      )}
+
+      {incomeLockUntil && (
+        <NoIncomeLockModal
+          lockUntil={incomeLockUntil}
+          onClose={() => setIncomeLockUntil(null)}
         />
       )}
     </ErrorBoundary>

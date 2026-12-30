@@ -37,14 +37,24 @@
         "birthDate": { "type": "string", "maxLength": 32 },
         "governorate": { "type": "string", "minLength": 2, "maxLength": 60 },
         "maritalStatus": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "hasChildren": { "type": "boolean" },
+        "childrenCount": { "type": "integer" },
+        "childrenCustody": { "type": "string", "maxLength": 60 },
         "education": { "type": "string", "minLength": 2, "maxLength": 60 },
         "occupation": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "housingType": { "type": "string", "maxLength": 60 },
+        "incomeStability": { "type": "string", "maxLength": 60 },
+        "ethnicity": { "type": "string", "maxLength": 50 },
+        "hijabStyle": { "type": "string", "maxLength": 60 },
+        "marriageReadiness": { "type": "string", "maxLength": 60 },
         "heightCm": { "type": "integer" },
         "weightKg": { "type": "integer" },
         "religiosity": { "type": "string", "maxLength": 40 },
         "religion": { "type": "string", "maxLength": 40 },
         "sect": { "type": "string", "maxLength": 40 },
+        "lineage": { "type": "string", "maxLength": 40 },
         "hobbies": { "type": "array" },
+        "globalLifestyle": { "type": "object" },
         "maleDetails": { "type": "object" },
         "femaleDetails": { "type": "object" },
         "preferences": { "type": "object" },
@@ -52,6 +62,7 @@
         "acceptingRequests": { "type": "boolean" },
         "hideWeight": { "type": "boolean" },
         "hideSect": { "type": "boolean" },
+        "hideLineage": { "type": "boolean" },
         "covenantAccepted": { "type": "boolean" },
         "covenantAcceptedAt": { "type": "string", "maxLength": 64 },
         "isOnline": { "type": "boolean" },
@@ -222,6 +233,16 @@
         "grantedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "grantedAt"]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Lightweight online presence document (~90 bytes) separated from full profiles to minimize write and real-time push costs.",
+      "type": "object",
+      "properties": {
+        "isOnline": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isOnline", "lastSeenAt"]
     }
   },
   "firestore": {
@@ -280,6 +301,10 @@
     "/admin_audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AdminAuditLog" },
       "description": "Immutable administrative audit logs."
+    },
+    "/presence/{uid}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Lightweight online/lastSeen presence markers (~90 bytes) for scalable live status."
     }
   }
 }

@@ -60,7 +60,6 @@ export const LegalModal: React.FC<Props> = ({ initialTab, settings, onClose }) =
                 <p>• لا نطلب رقم هاتف أو بريد إلكتروني أو ربطاً بحسابات خارجية.</p>
                 <p>• كلمات المرور ورموز الاسترجاع تُخزن بتجزئة مشفرة (scrypt) غير قابلة للعكس.</p>
                 <p>• رسائل المحادثات النصية تُحذف نهائياً من الخادم بعد 60 دقيقة من إرسالها.</p>
-                <p>• يحق للإدارة الاطلاع الصامت (للقراءة فقط) على المحادثات للأمان ومنع الاستغلال.</p>
               </div>
             </>
           )}
@@ -68,7 +67,12 @@ export const LegalModal: React.FC<Props> = ({ initialTab, settings, onClose }) =
           {tab === 'terms' && (
             <>
               <h3 className="text-lg font-bold text-[#111318]">شروط وأحكام استخدام المنصة</h3>
-              <p className="whitespace-pre-line">{settings.termsText}</p>
+              <p className="whitespace-pre-line">
+                {(settings.termsText || '')
+                  .replace(/تحتفظ الإدارة بحق الإشراف الأمني للقراءة فقط على المحادثات حمايةً للمستخدمين من أي إساءة أو أنشطة غير مشروعة،?\s*و?/g, '')
+                  .replace(/يحق للإدارة الاطلاع الصامت\s*\(للقراءة فقط\)\s*على المحادثات[^.]*\.?\s*/g, '')
+                  .trim()}
+              </p>
             </>
           )}
 

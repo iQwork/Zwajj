@@ -53,6 +53,21 @@ export interface FemaleDetails {
   extraNote: string;
 }
 
+export interface GlobalLifestyleProfile {
+  communicationStyle?: string;
+  conflictResolution?: string;
+  financialStyle?: string;
+  familyInvolvement?: string;
+  childrenTiming?: string;
+  parentingStyle?: string;
+  smokingHabit?: string;
+  socialEnergy?: string;
+  relocationWillingness?: string;
+  emotionalNeeds?: string;
+  healthActivity?: string;
+  languages?: string[];
+}
+
 export interface PartnerPreferences {
   ageMin: number;
   ageMax: number;
@@ -66,11 +81,13 @@ export interface PartnerPreferences {
   religiosity: string;
   religion: string;
   sect: string;
+  lineagePreference?: string; // لا يهمني (الكل) | سادة فقط | عوام فقط (للشيعة فقط)
+  acceptsPartnerWithChildren?: string; // لا أمانع بوجود أولاد | حسب العدد والحضانة | أفضل بدون أولاد
   preferredSkinToneRange?: [number, number] | null; // optional, non-judgmental
   dressPreference?: string; // male preference for wife
   makeupPreference?: string; // male preference for wife
   housingPreference?: string; // female preference
-  smokingPreference?: string; // female preference
+  smokingPreference?: string; // female/both preference
   financialStability?: string; // female optional
   desiredTraits?: string[]; // traits such as الهدوء، الصبر، الكرم...
   desiredHobbies?: string[];
@@ -85,14 +102,24 @@ export interface UserProfile {
   birthDate: string;
   governorate: string;
   maritalStatus: string;
+  hasChildren?: boolean | null;
+  childrenCount?: number | null;
+  childrenCustody?: string;
   education: string;
   occupation: string;
+  housingType?: string;
+  incomeStability?: string;
+  ethnicity?: string;
+  hijabStyle?: string;
+  marriageReadiness?: string;
   heightCm: number;
   weightKg?: number | null;
   religiosity: string;
   religion: string;
   sect: string; // optional, never inferred
+  lineage?: string; // سادة | عوام | أفضل عدم الإجابة (للشيعة فقط)
   hobbies: string[];
+  globalLifestyle?: GlobalLifestyleProfile;
   maleDetails?: MaleDetails;
   femaleDetails?: FemaleDetails;
   features: FacialFeatures;
@@ -103,6 +130,7 @@ export interface UserProfile {
   acceptingRequests: boolean;
   hideWeight: boolean;
   hideSect: boolean;
+  hideLineage?: boolean;
   isOnline?: boolean;
   lastSeenAt?: string;
   status: AccountStatus;
@@ -117,13 +145,23 @@ export interface PublicProfileCard {
   age: number;
   governorate: string;
   maritalStatus: string;
+  hasChildren?: boolean | null;
+  childrenCount?: number | null;
+  childrenCustody?: string;
   education: string;
   occupation: string;
+  housingType?: string;
+  incomeStability?: string;
+  ethnicity?: string;
+  hijabStyle?: string;
+  marriageReadiness?: string;
   heightCm: number;
   weightKg?: number | null;
   religiosity: string;
   religion: string;
   sect?: string;
+  lineage?: string;
+  globalLifestyle?: GlobalLifestyleProfile;
   hobbies: string[];
   acceptingRequests: boolean;
   summaryNote: string;
@@ -137,6 +175,22 @@ export interface PublicProfileCard {
   lastSeenAt?: string;
 }
 
+export interface CompatibilityDifferenceDetail {
+  category: string;
+  severity: 'high' | 'medium' | 'low';
+  yours: string;
+  theirs: string;
+  impact: string;
+  advice: string;
+}
+
+export interface CompatibilityPillar {
+  key: string;
+  label: string;
+  score: number;
+  summary: string;
+}
+
 export interface CompatibilityResult {
   overall: number;
   intellectual: number;
@@ -148,6 +202,9 @@ export interface CompatibilityResult {
   mandatoryIssues: string[];
   reasons: string[];
   differences: string[];
+  detailedDifferences?: CompatibilityDifferenceDetail[];
+  pillars?: CompatibilityPillar[];
+  lineageMatch?: 'exact' | 'flexible' | 'mismatch';
   aToB: number;
   bToA: number;
 }
@@ -169,7 +226,10 @@ export interface RequestUserPreview {
   education: string;
   occupation?: string;
   maritalStatus?: string;
+  hasChildren?: boolean | null;
+  childrenCount?: number | null;
   religiosity?: string;
+  lineage?: string;
   heightCm?: number;
   summaryNote?: string;
 }
@@ -222,6 +282,8 @@ export interface Conversation {
   unreadCount?: number;
   hasSeenReminderA?: boolean;
   hasSeenReminderB?: boolean;
+  typingA?: boolean;
+  typingB?: boolean;
 }
 
 export interface ChatMessage {
@@ -311,12 +373,29 @@ export interface AdminUserSummary {
   age: number;
   governorate: string;
   maritalStatus: string;
+  hasChildren?: boolean | null;
+  childrenCount?: number | null;
+  childrenCustody?: string;
   education: string;
   occupation: string;
+  religion?: string;
+  sect?: string;
+  lineage?: string;
+  religiosity?: string;
+  housingType?: string;
+  incomeStability?: string;
+  ethnicity?: string;
+  hijabStyle?: string;
+  marriageReadiness?: string;
+  heightCm?: number;
+  hobbies?: string[];
+  globalLifestyle?: GlobalLifestyleProfile;
   status: AccountStatus;
   isHidden: boolean;
   acceptingRequests: boolean;
   covenantAccepted: boolean;
+  isOnline?: boolean;
+  lastSeenAt?: string;
   passwordStatus: string; // Always indicates hashed, never exposes plaintext
   failedLoginAttempts: number;
   riskFlags: string[];
@@ -329,11 +408,23 @@ export interface AdminStats {
   menCount: number;
   womenCount: number;
   activeUsers: number;
+  hiddenUsers: number;
+  onlineNowCount: number;
+  covenantAcceptedCount: number;
+  withChildrenCount: number;
+  withoutChildrenCount: number;
+  shiaCount: number;
+  sadaCount: number;
+  awamCount: number;
+  avgAge: number;
+  acceptanceRate: number;
   newUsersLast7Days: number;
   totalMarriageRequests: number;
+  pendingRequests: number;
   acceptedRequests: number;
   rejectedRequests: number;
   activeConversations: number;
+  endedConversations: number;
   totalBlocks: number;
   totalReports: number;
   openReports: number;
@@ -342,4 +433,6 @@ export interface AdminStats {
   byAgeGroup: Record<string, number>;
   byEducation: Record<string, number>;
   byStatus: Record<string, number>;
+  byMaritalStatus: Record<string, number>;
+  byReadiness: Record<string, number>;
 }

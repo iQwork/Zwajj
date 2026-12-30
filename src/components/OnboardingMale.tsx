@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
 import {
+  ACCEPTS_CHILDREN_OPTIONS,
+  CHILDREN_CUSTODY_OPTIONS,
   DEFAULT_NOSE_SHAPES,
   DEFAULT_PRIORITIES_MALE,
   DRESS_PREFERENCES,
   EDUCATION_LEVELS,
+  ETHNICITY_OPTIONS,
   FEMALE_EDU_WORK_PREFS,
   HOBBIES,
+  HOUSING_TYPE_OPTIONS,
+  INCOME_STABILITY_OPTIONS,
   IRAQI_GOVERNORATES,
+  LINEAGE_OPTIONS,
+  LINEAGE_PREFERENCES,
   MAKEUP_PREFERENCES,
   MARITAL_STATUS_MALE,
+  MARRIAGE_READINESS_OPTIONS,
   NO_PHOTOS_QUOTE,
   OCCUPATIONS_MALE,
   OPTIONAL_SECTS_BY_RELIGION,
@@ -16,9 +24,12 @@ import {
   RELIGIOSITY_PARTNER,
   RELIGIOSITY_SELF,
   SKIN_TONES,
+  hasPriorMarriage,
+  isShiaSect,
 } from '../../shared/constants.ts';
 import type { PlatformSettings, UserProfile } from '../../shared/types.ts';
 import { BrandLogo, FeatureIllustration } from './Avatars.tsx';
+import { GlobalLifestyleFields } from './GlobalLifestyleFields.tsx';
 import { PriorityRanker } from './PriorityRanker.tsx';
 import { SkinToneSlider } from './SkinToneSlider.tsx';
 
@@ -243,7 +254,16 @@ export const OnboardingMale: React.FC<Props> = ({
                 <span className="text-sm font-medium">الحالة الاجتماعية</span>
                 <select
                   value={profile.maritalStatus}
-                  onChange={(e) => setProfile({ ...profile, maritalStatus: e.target.value })}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value;
+                    setProfile({
+                      ...profile,
+                      maritalStatus: nextStatus,
+                      ...(hasPriorMarriage(nextStatus)
+                        ? {}
+                        : { hasChildren: null, childrenCount: null, childrenCustody: '' }),
+                    });
+                  }}
                   className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
                 >
                   {MARITAL_STATUS_MALE.map((m) => (
@@ -251,6 +271,72 @@ export const OnboardingMale: React.FC<Props> = ({
                   ))}
                 </select>
               </label>
+
+              {hasPriorMarriage(profile.maritalStatus) && (
+                <div className="sm:col-span-2 p-4 rounded-2xl bg-[#fff7ed] border border-[#fed7aa] space-y-3">
+                  <div className="text-sm font-semibold text-[#9a3412]">الأولاد (للشفافية والوضوح)</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { val: true, label: 'نعم، لدي أولاد' },
+                      { val: false, label: 'لا يوجد أولاد' },
+                    ].map((opt) => (
+                      <button
+                        key={String(opt.val)}
+                        type="button"
+                        onClick={() =>
+                          setProfile({
+                            ...profile,
+                            hasChildren: opt.val,
+                            childrenCount: opt.val ? profile.childrenCount || 1 : null,
+                            childrenCustody: opt.val ? profile.childrenCustody || '' : '',
+                          })
+                        }
+                        className={`py-2.5 px-3 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                          profile.hasChildren === opt.val
+                            ? 'bg-[#0b1a45] border-[#0b1a45] text-white'
+                            : 'bg-white border-[#fed7aa] text-[#111318]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {profile.hasChildren === true && (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-[#9a3412]">عدد الأولاد</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={15}
+                          value={profile.childrenCount ?? 1}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              childrenCount: Math.max(1, Math.min(15, Number(e.target.value) || 1)),
+                            })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#fed7aa] text-sm tabular-nums"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-xs font-medium text-[#9a3412]">وضع الحضانة / السكن</span>
+                        <select
+                          value={profile.childrenCustody || ''}
+                          onChange={(e) => setProfile({ ...profile, childrenCustody: e.target.value })}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#fed7aa] text-sm"
+                        >
+                          <option value="">اختر...</option>
+                          {CHILDREN_CUSTODY_OPTIONS.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <label className="space-y-1.5">
                 <span className="text-sm font-medium">التحصيل الدراسي</span>
                 <select
@@ -272,6 +358,58 @@ export const OnboardingMale: React.FC<Props> = ({
                 >
                   {OCCUPATIONS_MALE.map((oc) => (
                     <option key={oc} value={oc}>{oc}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-sm font-medium">الاستعداد للزواج</span>
+                <select
+                  value={profile.marriageReadiness || ''}
+                  onChange={(e) => setProfile({ ...profile, marriageReadiness: e.target.value })}
+                  className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
+                >
+                  <option value="">اختر (اختياري)...</option>
+                  {MARRIAGE_READINESS_OPTIONS.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-sm font-medium">وضع السكن الحالي (اختياري)</span>
+                <select
+                  value={profile.housingType || ''}
+                  onChange={(e) => setProfile({ ...profile, housingType: e.target.value })}
+                  className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
+                >
+                  <option value="">غير محدد</option>
+                  {HOUSING_TYPE_OPTIONS.map((h) => (
+                    <option key={h} value={h}>{h}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-sm font-medium">الاستقرار المادي (اختياري)</span>
+                <select
+                  value={profile.incomeStability || ''}
+                  onChange={(e) => setProfile({ ...profile, incomeStability: e.target.value })}
+                  className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
+                >
+                  <option value="">غير محدد</option>
+                  {INCOME_STABILITY_OPTIONS.map((inc) => (
+                    <option key={inc} value={inc}>{inc}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <span className="text-sm font-medium">القومية (اختياري)</span>
+                <select
+                  value={profile.ethnicity || ''}
+                  onChange={(e) => setProfile({ ...profile, ethnicity: e.target.value })}
+                  className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
+                >
+                  <option value="">غير محدد</option>
+                  {ETHNICITY_OPTIONS.map((eth) => (
+                    <option key={eth} value={eth}>{eth}</option>
                   ))}
                 </select>
               </label>
@@ -322,7 +460,16 @@ export const OnboardingMale: React.FC<Props> = ({
                 <span className="text-sm font-medium">الديانة</span>
                 <select
                   value={profile.religion}
-                  onChange={(e) => setProfile({ ...profile, religion: e.target.value, sect: 'أفضل عدم التحديد' })}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      religion: e.target.value,
+                      sect: 'أفضل عدم التحديد',
+                      lineage: '',
+                      hideLineage: false,
+                      preferences: { ...profile.preferences, lineagePreference: 'لا يهمني (الكل)' },
+                    })
+                  }
                   className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
                 >
                   {religions.map((r) => (
@@ -336,7 +483,19 @@ export const OnboardingMale: React.FC<Props> = ({
                   <span className="text-sm font-medium">المذهب (اختياري تماماً وبموافقتك)</span>
                   <select
                     value={profile.sect}
-                    onChange={(e) => setProfile({ ...profile, sect: e.target.value })}
+                    onChange={(e) => {
+                      const nextSect = e.target.value;
+                      const shia = isShiaSect(nextSect);
+                      setProfile({
+                        ...profile,
+                        sect: nextSect,
+                        lineage: shia ? profile.lineage : '',
+                        hideLineage: shia ? profile.hideLineage : false,
+                        preferences: shia
+                          ? profile.preferences
+                          : { ...profile.preferences, lineagePreference: 'لا يهمني (الكل)' },
+                      });
+                    }}
                     className="w-full px-4 py-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]"
                   >
                     {OPTIONAL_SECTS_BY_RELIGION[profile.religion].map((s) => (
@@ -344,6 +503,36 @@ export const OnboardingMale: React.FC<Props> = ({
                     ))}
                   </select>
                 </label>
+              )}
+              {isShiaSect(profile.sect) && (
+                <div className="p-4 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee] space-y-3">
+                  <div className="text-sm font-semibold text-[#111318]">النسب (سادة أو عوام — خاص بالمذهب الشيعي)</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {LINEAGE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setProfile({ ...profile, lineage: opt })}
+                        className={`py-2.5 px-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                          profile.lineage === opt
+                            ? 'bg-[#0b1a45] border-[#0b1a45] text-white'
+                            : 'bg-white border-[#e7e9ee] text-[#111318] hover:border-[#0a63e0]/40'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-[#5f6470] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(profile.hideLineage)}
+                      onChange={(e) => setProfile({ ...profile, hideLineage: e.target.checked })}
+                      className="w-4 h-4 accent-[#0a63e0]"
+                    />
+                    <span>إخفاء النسب عن الآخرين في البطاقة العامة (يبقى محفوظاً لحساب التوافق فقط)</span>
+                  </label>
+                </div>
               )}
             </div>
           )}
@@ -433,6 +622,48 @@ export const OnboardingMale: React.FC<Props> = ({
                   ))}
                 </select>
               </label>
+
+              {isShiaSect(profile.sect) && (
+                <div className="space-y-2">
+                  <div className="text-sm font-medium">تفضيل النسب في شريكة الحياة (خاص بالمذهب الشيعي)</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {LINEAGE_PREFERENCES.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => updatePrefs({ lineagePreference: opt })}
+                        className={`py-2.5 px-2 rounded-xl text-xs font-medium border cursor-pointer transition-colors ${
+                          (profile.preferences.lineagePreference || 'لا يهمني (الكل)') === opt
+                            ? 'bg-[#0b1a45] border-[#0b1a45] text-white'
+                            : 'bg-[#f6f7f9] border-[#e7e9ee] text-[#111318]'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="text-sm font-medium">الموقف من وجود أولاد لدى الشريكة (للمطلقات/الأرامل)</div>
+                <div className="grid sm:grid-cols-3 gap-2">
+                  {ACCEPTS_CHILDREN_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => updatePrefs({ acceptsPartnerWithChildren: opt })}
+                      className={`py-2.5 px-2 rounded-xl text-xs font-medium border cursor-pointer transition-colors ${
+                        (profile.preferences.acceptsPartnerWithChildren || '') === opt
+                          ? 'bg-[#0a63e0] border-[#0a63e0] text-white'
+                          : 'bg-[#f6f7f9] border-[#e7e9ee] text-[#111318]'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div className="space-y-2">
                 <div className="text-sm font-medium">الطول المطلوب</div>
@@ -547,6 +778,10 @@ export const OnboardingMale: React.FC<Props> = ({
                 هذه البيانات لا تظهر مباشرة للطرف الثاني إلا بعد موافقتك على زر <strong>«مهتم بمعرفة الملامح؟»</strong> (أو إذا فعّلت إتاحتها أدناه).
               </div>
 
+              <p className="text-xs text-[#5f6470] bg-[#f6f7f9] border border-[#e7e9ee] rounded-2xl px-4 py-3 leading-6">
+                اختر أقرب رسم توضيحي لكل ملمح بدقة — جميع الرسومات موحدة ومحايدة مع عرض أمامي وجانبي للأنف، ودون نشر أي صورة شخصية.
+              </p>
+
               {/* Eyes */}
               <div className="space-y-2">
                 <div className="text-sm font-semibold">شكل العيون</div>
@@ -607,21 +842,21 @@ export const OnboardingMale: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* Nose shapes (managed dynamically from Admin Panel) */}
+              {/* Nose shapes (dual front + profile anatomical plates) */}
               <div className="space-y-2">
-                <div className="text-sm font-semibold">شكل الأنف (رسومات توضيحية محايدة)</div>
+                <div className="text-sm font-semibold">شكل الأنف (عرض أمامي وجانبي موحّد)</div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {noseShapes.map((ns) => (
                     <button
                       key={ns.id}
                       type="button"
                       onClick={() => updateFeatures({ noseShapeId: ns.id })}
-                      className={`p-3 rounded-2xl border text-center cursor-pointer ${
-                        profile.features.noseShapeId === ns.id ? 'bg-[#eef4fd] border-[#0a63e0]' : 'bg-[#f6f7f9] border-[#e7e9ee]'
+                      className={`p-3 rounded-2xl border text-center cursor-pointer transition-all ${
+                        profile.features.noseShapeId === ns.id ? 'bg-[#eef4fd] border-[#0a63e0] shadow-sm' : 'bg-[#f6f7f9] border-[#e7e9ee]'
                       }`}
                     >
-                      <FeatureIllustration type="nose" value={ns.id} noseShape={ns} />
-                      <div className="text-xs font-medium mt-1.5">{ns.label}</div>
+                      <FeatureIllustration type="nose" value={ns.id} noseShape={ns} large />
+                      <div className="text-xs font-medium mt-2">{ns.label}</div>
                     </button>
                   ))}
                 </div>
@@ -793,6 +1028,11 @@ export const OnboardingMale: React.FC<Props> = ({
                   />
                 )}
               </label>
+
+              <GlobalLifestyleFields
+                value={profile.globalLifestyle || {}}
+                onChange={(globalLifestyle) => setProfile({ ...profile, globalLifestyle })}
+              />
 
               <label className="space-y-1.5 block">
                 <span className="text-sm font-medium">اكتب أي معلومة تحب الطرف الثاني يعرفها عنك</span>

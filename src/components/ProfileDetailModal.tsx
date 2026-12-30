@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Ban,
   CheckCircle2,
   Flag,
@@ -12,6 +13,7 @@ import { DEFAULT_NOSE_SHAPES, NO_PHOTOS_QUOTE, SKIN_TONES } from '../../shared/c
 import type { NoseShape, PublicProfileCard } from '../../shared/types.ts';
 import { formatPresence } from '../lib/firebaseService.ts';
 import { FeatureIllustration, UnifiedAvatar } from './Avatars.tsx';
+import { CompatibilityShowcase } from './CompatibilityShowcase.tsx';
 
 interface Props {
   card: PublicProfileCard;
@@ -28,22 +30,19 @@ interface Props {
   onReport: (targetId: string, reason: string) => Promise<void>;
 }
 
-const MeterRow: React.FC<{ label: string; value: number }> = ({ label, value }) => (
-  <div className="space-y-1">
-    <div className="flex justify-between text-xs">
-      <span className="text-[#5f6470]">{label}</span>
-      <span className="font-bold text-[#111318] tabular-nums">{value}%</span>
-    </div>
-    <div className="h-2 rounded-full bg-[#e7e9ee] overflow-hidden">
-      <div
-        className={`h-full rounded-full transition-all duration-300 ${
-          value >= 80 ? 'bg-[#0a63e0]' : value >= 60 ? 'bg-[#35b6ff]' : 'bg-[#94a3b8]'
-        }`}
-        style={{ width: `${value}%` }}
-      />
-    </div>
-  </div>
-);
+const GLOBAL_TRAIT_LABELS: Array<{ key: keyof NonNullable<PublicProfileCard['globalLifestyle']>; label: string }> = [
+  { key: 'communicationStyle', label: 'أسلوب التواصل' },
+  { key: 'conflictResolution', label: 'إدارة الخلافات' },
+  { key: 'emotionalNeeds', label: 'الاحتياج العاطفي' },
+  { key: 'financialStyle', label: 'الإدارة المالية' },
+  { key: 'familyInvolvement', label: 'حدود الأهل' },
+  { key: 'childrenTiming', label: 'توقيت الأطفال' },
+  { key: 'parentingStyle', label: 'أسلوب التربية' },
+  { key: 'smokingHabit', label: 'التدخين' },
+  { key: 'socialEnergy', label: 'الطبع الاجتماعي' },
+  { key: 'relocationWillingness', label: 'الانتقال والسفر' },
+  { key: 'healthActivity', label: 'الصحة والرياضة' },
+];
 
 export const ProfileDetailModal: React.FC<Props> = ({
   card,
@@ -249,30 +248,39 @@ export const ProfileDetailModal: React.FC<Props> = ({
               )}
             </div>
             {card.features ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
-                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
-                  <FeatureIllustration type="eyes" value={card.features.eyeShape} />
-                  <div className="font-medium mt-1">العيون: {card.features.eyeShape}</div>
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
+                  <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
+                    <FeatureIllustration type="eyes" value={card.features.eyeShape} />
+                    <div className="font-medium mt-1.5">العيون: {card.features.eyeShape}</div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
+                    <FeatureIllustration type="eyebrows" value={card.features.eyebrowLength} />
+                    <div className="font-medium mt-1.5">طول الحاجب: {card.features.eyebrowLength}</div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
+                    <FeatureIllustration type="density" value={card.features.eyebrowDensity} />
+                    <div className="font-medium mt-1.5">كثافة الحاجب: {card.features.eyebrowDensity}</div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee] flex flex-col items-center justify-center col-span-2 sm:col-span-1">
+                    <FeatureIllustration type="nose" value={card.features.noseShapeId} noseShape={noseObj} large />
+                    <div className="font-semibold mt-2 text-[#0b1a45]">{noseObj?.label || 'أنف متناسق'}</div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
+                    <FeatureIllustration type="smile" value={card.features.smileType} skinToneIndex={card.features.skinToneIndex} />
+                    <div className="font-medium mt-1.5">{card.features.smileType}</div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee] flex flex-col items-center justify-center">
+                    <div
+                      className="w-10 h-10 rounded-full border border-black/10 mb-1.5"
+                      style={{ backgroundColor: SKIN_TONES[card.features.skinToneIndex]?.hex || '#BA906F' }}
+                    />
+                    <div className="font-medium">{SKIN_TONES[card.features.skinToneIndex]?.label || 'حنطية'}</div>
+                  </div>
                 </div>
-                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
-                  <FeatureIllustration type="eyebrows" value={card.features.eyebrowLength} />
-                  <div className="font-medium mt-1">الحواجب: {card.features.eyebrowLength} / {card.features.eyebrowDensity}</div>
-                </div>
-                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
-                  <FeatureIllustration type="nose" value={card.features.noseShapeId} noseShape={noseObj} />
-                  <div className="font-medium mt-1">{noseObj?.label || 'أنف متناسق'}</div>
-                </div>
-                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee]">
-                  <FeatureIllustration type="smile" value={card.features.smileType} skinToneIndex={card.features.skinToneIndex} />
-                  <div className="font-medium mt-1">{card.features.smileType}</div>
-                </div>
-                <div className="p-3 rounded-2xl bg-white border border-[#e7e9ee] flex flex-col items-center justify-center">
-                  <div
-                    className="w-10 h-10 rounded-full border border-black/10 mb-1.5"
-                    style={{ backgroundColor: SKIN_TONES[card.features.skinToneIndex]?.hex || '#BA906F' }}
-                  />
-                  <div className="font-medium">{SKIN_TONES[card.features.skinToneIndex]?.label || 'حنطية'}</div>
-                </div>
+                <p className="text-[11px] text-[#5f6470] leading-5 px-3 py-2 rounded-2xl bg-[#f7f8fb] border border-[#e7ebf2]">
+                  رسوم توضيحية محايدة وموحدة لتمثيل الملامح بدقة دون نشر أي صورة شخصية حقيقية.
+                </p>
               </div>
             ) : card.featureRequestStatus === 'pending' ? (
               <p className="text-sm text-[#5f6470]">تم إرسال طلبك للاطلاع على الملامح وبانتظار موافقة صاحب الملف.</p>
@@ -326,6 +334,57 @@ export const ProfileDetailModal: React.FC<Props> = ({
                 <div className="font-semibold mt-0.5">{card.sect}</div>
               </div>
             )}
+            {card.lineage && (
+              <div className="p-3 rounded-2xl bg-[#eef4fd] border border-[#cfe0fa]">
+                <div className="text-[11px] text-[#0a63e0]">النسب</div>
+                <div className="font-bold text-[#0b1a45] mt-0.5">{card.lineage}</div>
+              </div>
+            )}
+            {card.hasChildren === true && (
+              <div className="p-3 rounded-2xl bg-[#fff7ed] border border-[#fed7aa]">
+                <div className="text-[11px] text-[#b45309]">الأولاد</div>
+                <div className="font-bold text-[#9a3412] mt-0.5 tabular-nums">
+                  {card.childrenCount && card.childrenCount > 0 ? `${card.childrenCount} ولد` : 'يوجد أولاد'}
+                  {card.childrenCustody ? ` · ${card.childrenCustody}` : ''}
+                </div>
+              </div>
+            )}
+            {card.hasChildren === false && (card.maritalStatus.includes('مطلق') || card.maritalStatus.includes('أرمل') || card.maritalStatus.includes('منفصل')) && (
+              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="text-[11px] text-[#5f6470]">الأولاد</div>
+                <div className="font-semibold mt-0.5">لا يوجد أولاد</div>
+              </div>
+            )}
+            {card.marriageReadiness && (
+              <div className="p-3 rounded-2xl bg-[#eef4fd]/70 border border-[#d6e5fb]">
+                <div className="text-[11px] text-[#0a63e0]">الاستعداد للزواج</div>
+                <div className="font-semibold text-[#0b1a45] mt-0.5">{card.marriageReadiness}</div>
+              </div>
+            )}
+            {card.housingType && (
+              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="text-[11px] text-[#5f6470]">وضع السكن</div>
+                <div className="font-semibold mt-0.5">{card.housingType}</div>
+              </div>
+            )}
+            {card.incomeStability && (
+              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="text-[11px] text-[#5f6470]">الاستقرار المادي</div>
+                <div className="font-semibold mt-0.5">{card.incomeStability}</div>
+              </div>
+            )}
+            {card.ethnicity && (
+              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="text-[11px] text-[#5f6470]">القومية</div>
+                <div className="font-semibold mt-0.5">{card.ethnicity}</div>
+              </div>
+            )}
+            {card.gender === 'female' && card.hijabStyle && (
+              <div className="p-3 rounded-2xl bg-[#f6f7f9]">
+                <div className="text-[11px] text-[#5f6470]">طبيعة الحجاب</div>
+                <div className="font-semibold mt-0.5">{card.hijabStyle}</div>
+              </div>
+            )}
             {card.weightKg && (
               <div className="p-3 rounded-2xl bg-[#f6f7f9]">
                 <div className="text-[11px] text-[#5f6470]">الوزن</div>
@@ -333,6 +392,33 @@ export const ProfileDetailModal: React.FC<Props> = ({
               </div>
             )}
           </div>
+
+          {card.globalLifestyle &&
+            GLOBAL_TRAIT_LABELS.some((t) => Boolean(card.globalLifestyle?.[t.key])) && (
+              <div className="space-y-2.5">
+                <h4 className="font-bold text-sm text-[#0b1a45]">تفاصيل نمط الحياة والقيم العالمية</h4>
+                <div className="grid sm:grid-cols-2 gap-2.5 text-xs">
+                  {GLOBAL_TRAIT_LABELS.map((item) => {
+                    const val = card.globalLifestyle?.[item.key];
+                    if (!val || typeof val !== 'string') return null;
+                    return (
+                      <div key={item.key} className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee]">
+                        <div className="text-[10px] text-[#5f6470]">{item.label}</div>
+                        <div className="font-semibold text-[#111318] mt-0.5 leading-5">{val}</div>
+                      </div>
+                    );
+                  })}
+                  {card.globalLifestyle.languages && card.globalLifestyle.languages.length > 0 && (
+                    <div className="p-3 rounded-2xl bg-[#f6f7f9] border border-[#e7e9ee] sm:col-span-2">
+                      <div className="text-[10px] text-[#5f6470]">اللغات</div>
+                      <div className="font-semibold text-[#111318] mt-0.5">
+                        {card.globalLifestyle.languages.join(' · ')}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
           {card.summaryNote && (
             <div className="space-y-1.5">
@@ -350,53 +436,8 @@ export const ProfileDetailModal: React.FC<Props> = ({
             </div>
           )}
 
-          {/* Mutual Compatibility Breakdown */}
-          <div className="p-5 rounded-3xl bg-[#f6f7f9] border border-[#e7e9ee] space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-base text-[#111318]">تحليل التوافق المتبادل</h3>
-                <p className="text-[11px] text-[#5f6470] mt-0.5">
-                  مناسبتك له: {c.aToB}% · مناسبته لك: {c.bToA}%
-                </p>
-              </div>
-              <div className="text-left">
-                <div className="text-3xl font-bold text-[#0a63e0] tabular-nums">{c.overall}%</div>
-                <div className="text-[11px] text-[#5f6470]">التوافق العام</div>
-              </div>
-            </div>
-
-            {!c.meetsMandatory && (
-              <div className="p-3 rounded-xl bg-[#fffbeb] border border-[#fde68a] text-xs text-[#92400e]">
-                تنبيه: لم يتحقق شرط أساسي واحد أو أكثر ({c.mandatoryIssues.join('، ')}).
-              </div>
-            )}
-
-            <div className="grid sm:grid-cols-2 gap-3.5">
-              <MeterRow label="التوافق الفكري" value={c.intellectual} />
-              <MeterRow label="التوافق الاجتماعي" value={c.social} />
-              <MeterRow label="التوافق في نمط الحياة" value={c.lifestyle} />
-              <MeterRow label="التوافق في المواصفات" value={c.specs} />
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-[#e7e9ee] text-xs leading-6">
-              <div>
-                <div className="font-bold text-[#15803d] mb-1">أسباب التوافق:</div>
-                {c.reasons.length > 0 ? (
-                  c.reasons.map((r, i) => <div key={i}>• {r}</div>)
-                ) : (
-                  <div className="text-[#5f6470]">يتم حساب التفاصيل بناءً على الملف.</div>
-                )}
-              </div>
-              <div>
-                <div className="font-bold text-[#b45309] mb-1">نقاط للاهتمام والحوار:</div>
-                {c.differences.length > 0 ? (
-                  c.differences.map((d, i) => <div key={i}>• {d}</div>)
-                ) : (
-                  <div className="text-[#5f6470]">لا توجد خلافات جوهرية مسجلة.</div>
-                )}
-              </div>
-            </div>
-          </div>
+          {/* Apple-Inspired Animated Mutual Compatibility Showcase */}
+          <CompatibilityShowcase compatibility={c} partnerName={card.displayName} />
 
           {/* Marriage Request Action */}
           <div className="space-y-3 pt-2 border-t border-[#e7e9ee]">

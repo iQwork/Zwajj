@@ -107,6 +107,172 @@ export const RELIGIOSITY_SELF = ['ملتزم جداً', 'ملتزم', 'نوعا�
 export const RELIGIOSITY_PARTNER = ['ملتزمة جداً', 'ملتزمة', 'التزام متوسط', 'غير مهم بالنسبة إلي'];
 export const RELIGIOSITY_PARTNER_MALE = ['ملتزم جداً', 'ملتزم', 'التزام متوسط', 'غير مهم بالنسبة إلي'];
 
+export const LINEAGE_OPTIONS = ['سادة', 'عوام', 'أفضل عدم الإجابة'];
+export const LINEAGE_PREFERENCES = ['لا يهمني (الكل)', 'سادة فقط', 'عوام فقط'];
+
+/** True only when the member explicitly selected Shia sect (controls lineage visibility & logic) */
+export function isShiaSect(sect?: string | null): boolean {
+  if (!sect) return false;
+  return sect.includes('شيعي');
+}
+
+export const DIVORCED_OR_WIDOWED_STATUSES = [
+  'مطلق',
+  'منفصل',
+  'أرمل',
+  'مطلقة',
+  'منفصلة',
+  'أرملة',
+];
+
+export function hasPriorMarriage(maritalStatus?: string | null): boolean {
+  if (!maritalStatus) return false;
+  return DIVORCED_OR_WIDOWED_STATUSES.some((s) => maritalStatus.includes(s));
+}
+
+export const CHILDREN_CUSTODY_OPTIONS = [
+  'يقيمون معي بالكامل',
+  'يقيمون مع الطرف الآخر',
+  'حضانة ورعاية مشتركة',
+  'راشدون ومستقلون',
+];
+
+export const ACCEPTS_CHILDREN_OPTIONS = [
+  'لا أمانع بوجود أولاد',
+  'حسب عدد الأولاد والحضانة',
+  'أفضل بدون أولاد',
+];
+
+export const HOUSING_TYPE_OPTIONS = [
+  'ملك خاص مستقل',
+  'إيجار مستقل',
+  'مع الأهل مع خصوصية / ملحق',
+  'مع الأهل حالياً وبخطة للاستقلال',
+  'قيد الترتيب',
+];
+
+export const INCOME_STABILITY_OPTIONS = [
+  'دخل ثابت ومستقر جداً',
+  'دخل ثابت متوسط',
+  'دخل حر ومتفاوت لكن جيد',
+  'في بداية المسار المهني',
+  'أفضل عدم الإفصاح',
+];
+
+export const ETHNICITY_OPTIONS = [
+  'عربي / عربية',
+  'كردي / كردية',
+  'تركماني / تركمانية',
+  'كلداني / آشوري / سرياني',
+  'أخرى',
+  'أفضل عدم التحديد',
+];
+
+export const HIJAB_STYLE_OPTIONS = [
+  'عباءة عراقية / إسلامية',
+  'حجاب كامل وملابس فضفاضة',
+  'حجاب عصري محتشم',
+  'بدون حجاب',
+  'أفضل عدم الإفصاح',
+];
+
+export const MARRIAGE_READINESS_OPTIONS = [
+  'جاهز للزواج خلال أقل من 6 أشهر',
+  'جاهز خلال 6 إلى 12 شهراً',
+  'تعارف جاد لمدة سنة تقريباً',
+  'أبحث بتأنٍ عند وجود توافق حقيقي',
+];
+
+// ---------- Global Deep Compatibility & Lifestyle Options ----------
+export const COMMUNICATION_STYLES = [
+  'صريح وهادئ بالحوار المباشر',
+  'أحتاج وقتاً للتفكير ثم أتحاور',
+  'متوازن ومرن حسب الموقف',
+  'يفضّل التعبير العملي والأفعال',
+];
+
+export const CONFLICT_RESOLUTION_STYLES = [
+  'حل الخلاف بالهدوء في نفس اليوم',
+  'التريّث قليلاً ثم نقاش متفهم',
+  'المرونة والتنازل المتبادل لأجل الاستقرار',
+  'استشارة حكم عاقل من العائلة عند الحاجة فقط',
+];
+
+export const FINANCIAL_STYLES = [
+  'ميزانية مشتركة وشفافية كاملة',
+  'مصروف منفصل مع مسؤوليات واضحة',
+  'ادخار واستثمار مستقبلي أولوية',
+  'متوازن بين الاستمتاع باليوم والادخار',
+];
+
+export const FAMILY_BOUNDARIES = [
+  'علاقة دافئة مع احترام كامل للخصوصية الزوجية',
+  'قرب وتواصل يومي ومشاركة عائلية واسعة',
+  'حدود واضحة ومستقلة تماماً',
+  'حسب الظروف والاتفاق المسبق',
+];
+
+export const CHILDREN_TIMING_OPTIONS = [
+  'أرغب بالأطفال خلال السنة الأولى',
+  'أرغب بالأطفال بعد سنة إلى سنتين',
+  'أرغب بتأجيل الفكرة لبناء الاستقرار أولاً',
+  'لدي أطفال وأكتفي بهم',
+  'حسب الاتفاق والظروف',
+];
+
+export const PARENTING_STYLES = [
+  'حوار وتشجيع مع قواعد واضحة',
+  'تركيز قوي على الدين والأخلاق والانضباط',
+  'مرونة ودعم الاستقلالية والإبداع',
+  'حسب الاتفاق المشترك',
+];
+
+export const SMOKING_OPTIONS = [
+  'غير مدخن / غير مدخنة',
+  'مدخن خفيف / أحياناً',
+  'أرغب بالإقلاع',
+  'مدخن بانتظام',
+];
+
+export const SOCIAL_ENERGY_OPTIONS = [
+  'هادئ وأفضّل أجواء المنزل',
+  'متوازن بين البيت والزيارات',
+  'اجتماعي وأحب اللقاءات المستمرة',
+];
+
+export const RELOCATION_OPTIONS = [
+  'أفضّل الاستقرار بمحافظتي فقط',
+  'مستعد للانتقال داخل العراق',
+  'مستعد للسفر أو الإقامة بالخارج',
+  'حسب فرصة العمل والاتفاق',
+];
+
+export const EMOTIONAL_NEEDS_OPTIONS = [
+  'الاحتواء والاهتمام المستمر',
+  'الأمان والاستقرار والثقة',
+  'التقدير والكلمة الطيبة',
+  'الصراحة والشفافية التامة',
+  'المساحة الشخصية والاحترام',
+];
+
+export const HEALTH_ACTIVITY_OPTIONS = [
+  'أمارس الرياضة بانتظام',
+  'نشاط خفيف كالمشي أحياناً',
+  'أهتم بالصحة العامة دون روتين ثابت',
+  'أرغب ببناء نمط صحي مشترك',
+];
+
+export const GLOBAL_LANGUAGES = [
+  'العربية',
+  'الإنجليزية',
+  'الكردية',
+  'التركمانية',
+  'الفرنسية',
+  'الألمانية',
+  'التركية',
+  'الفارسية',
+];
+
 export const HOBBIES = [
   'السفر',
   'القراءة',
@@ -174,26 +340,32 @@ export const DEFAULT_NOSE_SHAPES: NoseShape[] = [
 
 export const DEFAULT_PRIORITIES_MALE: PriorityItem[] = [
   { key: 'religiosity', label: 'الالتزام الديني', mandatory: true, rank: 1 },
-  { key: 'governorate', label: 'المحافظة والقرب الجغرافي', mandatory: false, rank: 2 },
-  { key: 'education', label: 'التحصيل الدراسي والعمل', mandatory: false, rank: 3 },
-  { key: 'housing', label: 'النظرة إلى السكن والحياة الزوجية', mandatory: false, rank: 4 },
-  { key: 'work_after_marriage', label: 'العمل بعد الزواج', mandatory: false, rank: 5 },
-  { key: 'hobbies', label: 'الاهتمامات والهوايات المشتركة', mandatory: false, rank: 6 },
-  { key: 'dress_makeup', label: 'اللباس والمظهر الخارجي', mandatory: false, rank: 7 },
-  { key: 'height', label: 'الطول', mandatory: false, rank: 8 },
-  { key: 'skin_tone', label: 'لون البشرة (اختياري)', mandatory: false, rank: 9 },
+  { key: 'lineage', label: 'النسب (سادة أو عوام)', mandatory: false, rank: 2 },
+  { key: 'governorate', label: 'المحافظة والقرب الجغرافي', mandatory: false, rank: 3 },
+  { key: 'education', label: 'التحصيل الدراسي والعمل', mandatory: false, rank: 4 },
+  { key: 'housing', label: 'النظرة إلى السكن والحياة الزوجية', mandatory: false, rank: 5 },
+  { key: 'work_after_marriage', label: 'العمل بعد الزواج', mandatory: false, rank: 6 },
+  { key: 'communication', label: 'أسلوب التواصل وإدارة الخلافات', mandatory: false, rank: 7 },
+  { key: 'children', label: 'توقيت الأطفال وتربيتهم', mandatory: false, rank: 8 },
+  { key: 'hobbies', label: 'الاهتمامات والهوايات المشتركة', mandatory: false, rank: 9 },
+  { key: 'dress_makeup', label: 'اللباس والمظهر الخارجي', mandatory: false, rank: 10 },
+  { key: 'height', label: 'الطول', mandatory: false, rank: 11 },
+  { key: 'skin_tone', label: 'لون البشرة (اختياري)', mandatory: false, rank: 12 },
 ];
 
 export const DEFAULT_PRIORITIES_FEMALE: PriorityItem[] = [
   { key: 'religiosity', label: 'الالتزام الديني والأخلاق', mandatory: true, rank: 1 },
-  { key: 'traits', label: 'الطبع والشخصية والمسؤولية', mandatory: false, rank: 2 },
-  { key: 'housing', label: 'السكن المستقل أو مع الأهل', mandatory: false, rank: 3 },
-  { key: 'work_after_marriage', label: 'الاستمرار بالعمل بعد الزواج', mandatory: false, rank: 4 },
-  { key: 'governorate', label: 'المحافظة والقرب الجغرافي', mandatory: false, rank: 5 },
-  { key: 'education', label: 'التحصيل الدراسي والعمل', mandatory: false, rank: 6 },
-  { key: 'smoking', label: 'التدخين ونمط الحياة', mandatory: false, rank: 7 },
-  { key: 'height', label: 'الطول', mandatory: false, rank: 8 },
-  { key: 'hobbies', label: 'الاهتمامات والهوايات المشتركة', mandatory: false, rank: 9 },
+  { key: 'lineage', label: 'النسب (سادة أو عوام)', mandatory: false, rank: 2 },
+  { key: 'traits', label: 'الطبع والشخصية والمسؤولية', mandatory: false, rank: 3 },
+  { key: 'communication', label: 'أسلوب التواصل وإدارة الخلافات', mandatory: false, rank: 4 },
+  { key: 'housing', label: 'السكن المستقل أو مع الأهل', mandatory: false, rank: 5 },
+  { key: 'work_after_marriage', label: 'الاستمرار بالعمل بعد الزواج', mandatory: false, rank: 6 },
+  { key: 'children', label: 'توقيت الأطفال وتربيتهم', mandatory: false, rank: 7 },
+  { key: 'governorate', label: 'المحافظة والقرب الجغرافي', mandatory: false, rank: 8 },
+  { key: 'education', label: 'التحصيل الدراسي والعمل', mandatory: false, rank: 9 },
+  { key: 'smoking', label: 'التدخين ونمط الحياة', mandatory: false, rank: 10 },
+  { key: 'height', label: 'الطول', mandatory: false, rank: 11 },
+  { key: 'hobbies', label: 'الاهتمامات والهوايات المشتركة', mandatory: false, rank: 12 },
 ];
 
 export const DEFAULT_BANNED_WORDS = [
@@ -208,6 +380,10 @@ export const DEFAULT_BANNED_WORDS = [
 export const SAFE_ALLOWLIST_WORDS = [
   'مكسب', 'مكتب', 'اكسسوار', 'كسر', 'كسب', 'زبدة', 'زبون', 'حمص', 'قصة', 'مصدر',
   'مصاريف', 'مصطفى', 'مصلى', 'مصحة', 'مصلحة', 'قحطان', 'نعلين', 'محمص',
+  'عريس', 'عربية', 'عريض', 'تعريف', 'معروف', 'شعر', 'شاعر', 'مزرعة', 'مزايا',
+  'مزاج', 'ميزان', 'رمزان', 'ممتاز', 'مصمم', 'مصنع', 'مصير', 'مصري', 'مصداقية',
+  'مكسرات', 'مكسور', 'زبد', 'حزب', 'عزب', 'أعزب', 'عزباء', 'كسل',
+  'جنسيته', 'جنسيتها', 'العراقية', 'دلالات',
 ];
 
 export const QURAN_REMINDER = {
@@ -219,7 +395,7 @@ export const NO_PHOTOS_QUOTE =
   'لا ننشر صور النساء ولا الرجال. فالجاد في الزواج لا يبحث عن صورة عابرة وإنما يطرق الباب حين يجد التوافق والقبول.';
 
 export const PROFANITY_REJECTION_MESSAGE =
-  'رجاءً لا تستخدم الكلمات غير اللائقة هنا. خلّينا نحافظ على الاحترام لأن هدف المنصة الزواج الجاد.';
+  'يُمنع بسبب سياسة المنصة — لم تُرسل هذه الرسالة إلى الطرف الآخر نهائياً. هذا مجرد إنذار تذكيري للحفاظ على جدّية واحترام المحادثة.';
 
 export const COVENANT_TEXT_PARAGRAPHS = [
   'أتعهد أمام الله تعالى أن دخولي إلى منصة ميثاق الرحمة هو لغرض البحث الجاد عن الزواج الرسمي والحلال.',
@@ -247,7 +423,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   bannedWords: DEFAULT_BANNED_WORDS,
   safeAllowlist: SAFE_ALLOWLIST_WORDS,
   termsText:
-    'تُخصص منصة ميثاق الرحمة حصرياً للراغبين بالزواج الرسمي والجاد لمن أتموا سن 18 عاماً فأكثر. يمنع منعاً باتاً استخدام المنصة للتسلية أو التحرش أو الخداع أو انتحال الشخصية. تحذف الرسائل النصية تلقائياً وبشكل نهائي بعد 60 دقيقة من إرسال كل رسالة. تحتفظ الإدارة بحق الإشراف الأمني للقراءة فقط على المحادثات حمايةً للمستخدمين من أي إساءة أو أنشطة غير مشروعة، وبإمكان أي مستخدم حظر الآخر أو الإبلاغ عن مخالفة أو حذف حسابه في أي وقت.',
+    'تُخصص منصة ميثاق الرحمة حصرياً للراغبين بالزواج الرسمي والجاد لمن أتموا سن 18 عاماً فأكثر. يمنع منعاً باتاً استخدام المنصة للتسلية أو التحرش أو الخداع أو انتحال الشخصية. تحذف الرسائل النصية تلقائياً وبشكل نهائي بعد 60 دقيقة من إرسال كل رسالة. بإمكان أي مستخدم حظر الآخر أو الإبلاغ عن مخالفة أو حذف حسابه في أي وقت.',
   privacyText:
     'لا تطلب المنصة رقم هاتف أو بريد إلكتروني أو ربطاً بحسابات التواصل الاجتماعي. لا توجد أي إعلانات تجارية داخل الشاشة. لا تُنشر صور شخصية للرجال أو النساء، وتُعرض أوصاف الملامح عبر رسومات محايدة فقط بعد موافقة صاحب الملف. تُخزن كلمات المرور بصيغة تجزئة مشفرة (scrypt) غير قابلة للاسترجاع ولا يستطيع أي شخص — بما في ذلك الإدارة — الاطلاع عليها.',
   contributionText:

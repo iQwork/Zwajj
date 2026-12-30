@@ -1,18 +1,34 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   BarChart3,
   Bell,
+  Download,
   Eye,
   Flag,
+  HeartHandshake,
   LogOut,
   Plus,
+  RefreshCw,
   Settings,
   ShieldCheck,
   Sliders,
   Users,
+  X,
 } from 'lucide-react';
-import { DEFAULT_PLATFORM_SETTINGS, IRAQI_GOVERNORATES } from '../../shared/constants.ts';
-import { checkProfanity } from '../../shared/profanity.ts';
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  IRAQI_GOVERNORATES,
+  MARITAL_STATUS_FEMALE,
+  MARITAL_STATUS_MALE,
+  isShiaSect,
+} from '../../shared/constants.ts';
+import {
+  IRAQI_MODERATION_DICTIONARY,
+  MODERATION_CATEGORIES,
+  MODERATION_SEVERITY_LABELS,
+} from '../../shared/moderationDictionary.ts';
+import { checkChatModeration, type ProfanityCheckResult } from '../../shared/profanity.ts';
 import { signOutFirebase } from '../firebase.ts';
 import {
   ADMIN_PRIMARY_EMAIL,
@@ -70,6 +86,14 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   const [userSearch, setUserSearch] = useState({ q: '', gender: '', governorate: '', status: '' });
+  const [extraFilters, setExtraFilters] = useState({
+    maritalStatus: '',
+    hasChildren: '',
+    lineage: '',
+    covenant: '',
+  });
+  const [selectedUser, setSelectedUser] = useState<AdminUserSummary | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [broadcast, setBroadcast] = useState({
     senderType: 'platform_admin' as 'platform_admin' | 'secondary_notice',
@@ -83,7 +107,10 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
 
   const [newBannedWord, setNewBannedWord] = useState('');
   const [profTestText, setProfTestText] = useState('');
-  const [profTestResult, setProfTestResult] = useState<{ isFlagged: boolean; matchedTerm?: string } | null>(null);
+  const [profTestResult, setProfTestResult] = useState<ProfanityCheckResult | null>(null);
+  const [dictCategory, setDictCategory] = useState<string>('');
+  const [dictSeverity, setDictSeverity] = useState<string>('');
+  const [dictSearch, setDictSearch] = useState('');
   const [newNose, setNewNose] = useState({ label: '', svgPath: 'M50 18 L50 60 C48 66 43 69 38 67 M50 60 C52 66 57 69 62 67' });
   const [newGov, setNewGov] = useState('');
   const [newEdu, setNewEdu] = useState('');
@@ -114,9 +141,10 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
     void check();
   }, []);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (forceRefresh = false) => {
+    setRefreshing(true);
     try {
-      const bundle = await loadAdminBundle(userSearch);
+      const bundle = await loadAdminBundle(forceRefresh);
       setStats(bundle.stats);
       setUsers(bundle.users);
       setReports(bundle.reports);
@@ -124,14 +152,17 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
       setAdminNotifs(bundle.notifications);
       setSettings(bundle.settings);
       setAuditLogs(bundle.auditLogs);
+      setSelectedUser((cur) => (cur ? bundle.users.find((u) => u.id === cur.id) || null : null));
     } catch (err: any) {
       flash('err', err.message || 'تعذر تحميل بيانات الإدارة من Firestore.');
+    } finally {
+      setRefreshing(false);
     }
-  }, [userSearch]);
+  }, []);
 
   useEffect(() => {
     if (authState === 'ready') {
-      void loadAll();
+      void loadAll(false);
     }
   }, [authState, loadAll]);
 
@@ -155,7 +186,7 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
       setSettings(saved);
       onSettingsChanged(saved);
       flash('ok', 'تم حفظ الإعدادات مباشرة في Firebase Firestore.');
-      await loadAll();
+      await loadAll(true);
     } catch (err: any) {
       flash('err', err.message);
     }
@@ -168,7 +199,7 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
     try {
       await adminModerateUser(id, patch);
       flash('ok', 'تم تنفيذ الإجراء الإداري وتوثيقه في سجل التدقيق.');
-      await loadAll();
+      await loadAll(true);
     } catch (err: any) {
       flash('err', err.message);
     }
@@ -180,7 +211,7 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
       const count = await adminSendBroadcast(broadcast);
       flash('ok', `تم إرسال الإشعار إلى ${count} مستخدم (ينتهي تلقائياً بعد 24 ساعة).`);
       setBroadcast({ ...broadcast, title: '', body: '' });
-      await loadAll();
+      await loadAll(true);
     } catch (err: any) {
       flash('err', err.message);
     }
@@ -191,6 +222,74 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
     setSecTests(res);
     flash('ok', `اجتاز النظام ${res.passedCount} من أصل ${res.totalCount} اختبار أمان.`);
   };
+
+  const exportStatsCsv = () => {
+    if (!stats) return;
+    const rows: Array<[string, string | number]> = [
+      ['إجمالي الحسابات', stats.totalUsers],
+      ['الرجال', stats.menCount],
+      ['النساء', stats.womenCount],
+      ['الحسابات النشطة', stats.activeUsers],
+      ['الحسابات المخفية', stats.hiddenUsers],
+      ['المتصلون الآن', stats.onlineNowCount],
+      ['الموافقون على الميثاق', stats.covenantAcceptedCount],
+      ['متوسط العمر', stats.avgAge],
+      ['نسبة قبول الطلبات (%)', stats.acceptanceRate],
+      ['لديهم أولاد', stats.withChildrenCount],
+      ['بدون أولاد', stats.withoutChildrenCount],
+      ['شيعة (مصرح بهم)', stats.shiaCount],
+      ['سادة', stats.sadaCount],
+      ['عوام', stats.awamCount],
+      ['حسابات جديدة (7 أيام)', stats.newUsersLast7Days],
+      ['إجمالي طلبات الزواج', stats.totalMarriageRequests],
+      ['الطلبات المعلقة', stats.pendingRequests],
+      ['الطلبات المقبولة', stats.acceptedRequests],
+      ['الطلبات المرفوضة', stats.rejectedRequests],
+      ['المحادثات النشطة', stats.activeConversations],
+      ['المحادثات المنتهية', stats.endedConversations],
+      ['إجمالي البلاغات', stats.totalReports],
+      ['البلاغات المفتوحة', stats.openReports],
+      ['إجمالي الحظر', stats.totalBlocks],
+      ['تقدير التوافقات العالية (>=75%)', stats.highMatchesEstimate],
+    ];
+    for (const [gov, count] of Object.entries(stats.byGovernorate)) {
+      rows.push([`محافظة: ${gov}`, count]);
+    }
+    for (const [ms, count] of Object.entries(stats.byMaritalStatus)) {
+      rows.push([`حالة اجتماعية: ${ms}`, count]);
+    }
+    for (const [rd, count] of Object.entries(stats.byReadiness)) {
+      rows.push([`استعداد للزواج: ${rd}`, count]);
+    }
+    const csv =
+      '\uFEFF' +
+      ['المؤشر,القيمة', ...rows.map(([k, v]) => `"${String(k).replace(/"/g, '""')}","${v}"`)].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mithaq-stats-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    flash('ok', 'تم تصدير تقرير الإحصائيات المجهّلة (CSV).');
+  };
+
+  const filteredUsers = useMemo(() => {
+    const qLower = userSearch.q.trim().toLowerCase();
+    return users.filter((u) => {
+      if (userSearch.gender && u.gender !== userSearch.gender) return false;
+      if (userSearch.governorate && u.governorate !== userSearch.governorate) return false;
+      if (userSearch.status && u.status !== userSearch.status) return false;
+      if (qLower && !`${u.displayName} ${u.handle} ${u.id}`.toLowerCase().includes(qLower)) return false;
+      if (extraFilters.maritalStatus && u.maritalStatus !== extraFilters.maritalStatus) return false;
+      if (extraFilters.hasChildren === 'yes' && u.hasChildren !== true) return false;
+      if (extraFilters.hasChildren === 'no' && u.hasChildren === true) return false;
+      if (extraFilters.lineage && u.lineage !== extraFilters.lineage) return false;
+      if (extraFilters.covenant === 'accepted' && !u.covenantAccepted) return false;
+      if (extraFilters.covenant === 'pending' && u.covenantAccepted) return false;
+      return true;
+    });
+  }, [users, userSearch, extraFilters]);
 
   // ---------- Google-Only Admin Auth Gate (Zero Env Vars!) ----------
   if (authState !== 'ready') {
@@ -267,6 +366,16 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={refreshing}
+            onClick={() => void loadAll(true)}
+            title="تحديث البيانات"
+            className="px-3 py-1.5 rounded-full bg-white/10 text-xs font-medium hover:bg-white/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">تحديث</span>
+          </button>
+          <button
+            type="button"
             onClick={onExit}
             className="px-4 py-1.5 rounded-full bg-white/10 text-xs font-medium hover:bg-white/20 cursor-pointer"
           >
@@ -319,162 +428,389 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
       </div>
 
       <main className="flex-1 p-4 md:p-7 max-w-[1440px] w-full mx-auto space-y-6">
-        {tab === 'stats' && stats && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[
-                { label: 'إجمالي الحسابات', val: stats.totalUsers },
-                { label: 'الرجال / النساء', val: `${stats.menCount} / ${stats.womenCount}` },
-                { label: 'الحسابات النشطة', val: stats.activeUsers },
-                { label: 'الحسابات الجديدة (7 أيام)', val: stats.newUsersLast7Days },
-                { label: 'طلبات الزواج', val: stats.totalMarriageRequests },
-                { label: 'المقبولة / المرفوضة', val: `${stats.acceptedRequests} / ${stats.rejectedRequests}` },
-                { label: 'المحادثات النشطة', val: stats.activeConversations },
-                { label: 'البلاغات المفتوحة / الحظر', val: `${stats.openReports} / ${stats.totalBlocks}` },
-              ].map((kpi) => (
-                <div key={kpi.label} className="bg-white rounded-2xl border border-[#e7e9ee] p-5">
-                  <div className="text-xs text-[#5f6470]">{kpi.label}</div>
-                  <div className="text-2xl font-bold text-[#111318] tabular-nums mt-1.5">{kpi.val}</div>
+        {tab === 'stats' && stats && (() => {
+          const total = Math.max(1, stats.totalUsers);
+          const menPct = Math.round((stats.menCount / total) * 100);
+          const womenPct = stats.totalUsers > 0 ? 100 - menPct : 0;
+          return (
+            <div className="space-y-6">
+              {/* Top Action Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-extrabold text-[#0b1a45]">لوحة المؤشرات الدقيقة</h2>
+                  <p className="text-xs text-[#5f6470] mt-0.5">
+                    قراءات حية ومجهّلة من قاعدة البيانات بدون تعريض كلمات المرور أو البيانات السرية.
+                  </p>
                 </div>
-              ))}
-            </div>
-
-            <div className="grid md:grid-cols-3 gap-4">
-              <div className="bg-white rounded-2xl border border-[#e7e9ee] p-5 space-y-3">
-                <h3 className="font-bold text-sm">إحصائيات المحافظات</h3>
-                {Object.keys(stats.byGovernorate).length === 0 ? (
-                  <p className="text-xs text-[#5f6470]">لا توجد حسابات مسجلة بعد.</p>
-                ) : (
-                  Object.entries(stats.byGovernorate)
-                    .sort((a, b) => b[1] - a[1])
-                    .map(([gov, count]) => (
-                      <div key={gov} className="space-y-1 text-xs">
-                        <div className="flex justify-between">
-                          <span>{gov}</span>
-                          <strong className="tabular-nums">{count}</strong>
-                        </div>
-                        <div className="h-1.5 bg-[#f6f7f9] rounded-full overflow-hidden">
-                          <div className="h-full bg-[#0a63e0]" style={{ width: `${(count / Math.max(1, stats.totalUsers)) * 100}%` }} />
-                        </div>
-                      </div>
-                    ))
-                )}
+                <button
+                  type="button"
+                  onClick={exportStatsCsv}
+                  className="px-4 py-2.5 rounded-full bg-[#0b1a45] text-white text-xs font-semibold flex items-center gap-2 hover:bg-[#0a63e0] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>تصدير الإحصائيات (CSV)</span>
+                </button>
               </div>
 
-              <div className="bg-white rounded-2xl border border-[#e7e9ee] p-5 space-y-3">
-                <h3 className="font-bold text-sm">إحصائيات الأعمار</h3>
-                {Object.entries(stats.byAgeGroup).map(([grp, count]) => (
-                  <div key={grp} className="flex justify-between text-xs py-1.5 border-b border-[#f6f7f9]">
-                    <span>{grp} سنة</span>
-                    <strong className="tabular-nums">{count}</strong>
+              {/* Primary KPI Grid */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {[
+                  { label: 'إجمالي الحسابات', val: stats.totalUsers, sub: `${stats.newUsersLast7Days} جديد خلال 7 أيام`, accent: 'text-[#0b1a45]' },
+                  { label: 'المتصلون الآن', val: stats.onlineNowCount, sub: `نشط: ${stats.activeUsers} · مخفي: ${stats.hiddenUsers}`, accent: 'text-[#15803d]' },
+                  { label: 'متوسط العمر', val: stats.avgAge > 0 ? `${stats.avgAge} سنة` : '—', sub: `الميثاق: ${stats.covenantAcceptedCount}/${stats.totalUsers}`, accent: 'text-[#0a63e0]' },
+                  { label: 'معدل قبول الطلبات', val: `${stats.acceptanceRate}%`, sub: `معلّق: ${stats.pendingRequests} · مقبول: ${stats.acceptedRequests}`, accent: 'text-[#0a63e0]' },
+                  { label: 'إجمالي طلبات الزواج', val: stats.totalMarriageRequests, sub: `مرفوض: ${stats.rejectedRequests}`, accent: 'text-[#0b1a45]' },
+                  { label: 'المحادثات النشطة', val: stats.activeConversations, sub: `مغلقة/منتهية: ${stats.endedConversations}`, accent: 'text-[#0284c7]' },
+                  { label: 'تقدير التوافقات العالية (≥75%)', val: stats.highMatchesEstimate, sub: 'توافق ثنائي متبادل', accent: 'text-[#0a63e0]' },
+                  { label: 'البلاغات المفتوحة / الحظر', val: `${stats.openReports} / ${stats.totalBlocks}`, sub: `إجمالي البلاغات: ${stats.totalReports}`, accent: stats.openReports > 0 ? 'text-[#dc2626]' : 'text-[#0b1a45]' },
+                ].map((kpi) => (
+                  <div key={kpi.label} className="bg-white rounded-2xl border border-[#e3e8f0] p-5 shadow-[0_6px_20px_-16px_rgba(11,26,69,0.16)]">
+                    <div className="text-[11px] font-medium text-[#5f6470]">{kpi.label}</div>
+                    <div className={`text-2xl font-extrabold tabular-nums mt-1.5 ${kpi.accent}`}>{kpi.val}</div>
+                    <div className="text-[10px] text-[#7c8596] mt-1 tabular-nums">{kpi.sub}</div>
                   </div>
                 ))}
-                <div className="text-xs text-[#0a63e0] pt-2">
-                  حالات توافق عالية (≥75%): <strong className="tabular-nums">{stats.highMatchesEstimate}</strong>
+              </div>
+
+              {/* Gender Balance, Children & Shia Lineage Precision Strip */}
+              <div className="grid md:grid-cols-3 gap-4">
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#0b1a45]">
+                    <span className="flex items-center gap-1.5">
+                      <Users className="w-4 h-4 text-[#0a63e0]" />
+                      <span>توازن الجنسين</span>
+                    </span>
+                    <span className="tabular-nums text-[#5f6470]">
+                      {stats.menCount} رجل · {stats.womenCount} امرأة
+                    </span>
+                  </div>
+                  <div className="h-3 rounded-full overflow-hidden flex bg-[#f1f5f9]">
+                    <div className="bg-[#0a63e0] h-full transition-all" style={{ width: `${menPct}%` }} />
+                    <div className="bg-[#0b1a45] h-full transition-all" style={{ width: `${womenPct}%` }} />
+                  </div>
+                  <div className="flex justify-between text-[11px] tabular-nums text-[#5f6470]">
+                    <span>رجال: {menPct}%</span>
+                    <span>نساء: {womenPct}%</span>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-2">
+                  <div className="text-xs font-bold text-[#0b1a45] flex items-center gap-1.5">
+                    <HeartHandshake className="w-4 h-4 text-[#d97706]" />
+                    <span>إحصائية الأولاد (للمطلقين/الأرامل)</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="p-3 rounded-xl bg-[#fff7ed] border border-[#fed7aa]">
+                      <div className="text-[10px] text-[#b45309]">لديهم أولاد</div>
+                      <div className="text-xl font-extrabold text-[#9a3412] tabular-nums">{stats.withChildrenCount}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee]">
+                      <div className="text-[10px] text-[#5f6470]">بدون أولاد</div>
+                      <div className="text-xl font-extrabold text-[#111318] tabular-nums">{stats.withoutChildrenCount}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-2">
+                  <div className="text-xs font-bold text-[#0b1a45] flex items-center gap-1.5">
+                    <Activity className="w-4 h-4 text-[#0a63e0]" />
+                    <span>النسب (خاص بالمذهب الشيعي فقط)</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                    <div className="p-2.5 rounded-xl bg-[#eef4fd] border border-[#cfe0fa]">
+                      <div className="text-[10px] text-[#0a63e0]">شيعة</div>
+                      <div className="text-lg font-extrabold text-[#0b1a45] tabular-nums">{stats.shiaCount}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee]">
+                      <div className="text-[10px] text-[#5f6470]">سادة</div>
+                      <div className="text-lg font-extrabold text-[#111318] tabular-nums">{stats.sadaCount}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee]">
+                      <div className="text-[10px] text-[#5f6470]">عوام</div>
+                      <div className="text-lg font-extrabold text-[#111318] tabular-nums">{stats.awamCount}</div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-[#e7e9ee] p-5 space-y-3">
-                <h3 className="font-bold text-sm">إحصائيات التحصيل الدراسي</h3>
-                {Object.keys(stats.byEducation).length === 0 ? (
-                  <p className="text-xs text-[#5f6470]">لا توجد بيانات بعد.</p>
-                ) : (
-                  Object.entries(stats.byEducation).map(([edu, count]) => (
-                    <div key={edu} className="flex justify-between text-xs py-1.5 border-b border-[#f6f7f9]">
-                      <span>{edu}</span>
-                      <strong className="tabular-nums">{count}</strong>
+              {/* Distribution Breakdowns */}
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-3">
+                  <h3 className="font-bold text-sm text-[#0b1a45]">توزيع المحافظات</h3>
+                  {Object.keys(stats.byGovernorate).length === 0 ? (
+                    <p className="text-xs text-[#5f6470]">لا توجد حسابات مسجلة بعد.</p>
+                  ) : (
+                    Object.entries(stats.byGovernorate)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([gov, count]) => (
+                        <div key={gov} className="space-y-1 text-xs">
+                          <div className="flex justify-between">
+                            <span>{gov}</span>
+                            <strong className="tabular-nums">{count}</strong>
+                          </div>
+                          <div className="h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                            <div className="mithaq-bar-fill h-full bg-gradient-to-l from-[#0a63e0] to-[#35b6ff]" style={{ width: `${(count / total) * 100}%` }} />
+                          </div>
+                        </div>
+                      ))
+                  )}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-3">
+                  <h3 className="font-bold text-sm text-[#0b1a45]">الفئات العمرية</h3>
+                  {Object.entries(stats.byAgeGroup).map(([grp, count]) => (
+                    <div key={grp} className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span>{grp} سنة</span>
+                        <strong className="tabular-nums">{count}</strong>
+                      </div>
+                      <div className="h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                        <div className="mithaq-bar-fill h-full bg-[#0b1a45]" style={{ width: `${(count / total) * 100}%` }} />
+                      </div>
                     </div>
-                  ))
-                )}
+                  ))}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-3">
+                  <h3 className="font-bold text-sm text-[#0b1a45]">الحالة الاجتماعية</h3>
+                  {Object.keys(stats.byMaritalStatus).length === 0 ? (
+                    <p className="text-xs text-[#5f6470]">لا توجد بيانات بعد.</p>
+                  ) : (
+                    Object.entries(stats.byMaritalStatus)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([ms, count]) => (
+                        <div key={ms} className="space-y-1 text-xs">
+                          <div className="flex justify-between">
+                            <span>{ms}</span>
+                            <strong className="tabular-nums">{count}</strong>
+                          </div>
+                          <div className="h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                            <div className="mithaq-bar-fill h-full bg-[#d97706]" style={{ width: `${(count / total) * 100}%` }} />
+                          </div>
+                        </div>
+                      ))
+                  )}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-3 lg:col-span-2">
+                  <h3 className="font-bold text-sm text-[#0b1a45]">جدّية الاستعداد للزواج</h3>
+                  {Object.keys(stats.byReadiness).length === 0 ? (
+                    <p className="text-xs text-[#5f6470]">لا توجد بيانات محددة بعد.</p>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {Object.entries(stats.byReadiness)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([rd, count]) => (
+                          <div key={rd} className="space-y-1 text-xs p-3 rounded-xl bg-[#f8fafc] border border-[#e7ebf2]">
+                            <div className="flex justify-between gap-2">
+                              <span className="font-medium">{rd}</span>
+                              <strong className="tabular-nums text-[#0a63e0]">{count}</strong>
+                            </div>
+                            <div className="h-1.5 bg-[#e7ebf2] rounded-full overflow-hidden">
+                              <div className="mithaq-bar-fill h-full bg-[#0284c7]" style={{ width: `${(count / total) * 100}%` }} />
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-[#e3e8f0] p-5 space-y-3">
+                  <h3 className="font-bold text-sm text-[#0b1a45]">التحصيل الدراسي</h3>
+                  {Object.keys(stats.byEducation).length === 0 ? (
+                    <p className="text-xs text-[#5f6470]">لا توجد بيانات بعد.</p>
+                  ) : (
+                    Object.entries(stats.byEducation)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([edu, count]) => (
+                        <div key={edu} className="flex justify-between text-xs py-1.5 border-b border-[#f1f5f9] last:border-0">
+                          <span>{edu}</span>
+                          <strong className="tabular-nums">{count}</strong>
+                        </div>
+                      ))
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {tab === 'users' && (
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl border border-[#e7e9ee] p-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <input
-                type="text"
-                placeholder="بحث بالاسم أو المعرّف أو ID..."
-                value={userSearch.q}
-                onChange={(e) => setUserSearch({ ...userSearch, q: e.target.value })}
-                className="px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm lg:col-span-2"
-              />
-              <select
-                value={userSearch.gender}
-                onChange={(e) => setUserSearch({ ...userSearch, gender: e.target.value })}
-                className="px-3 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm"
-              >
-                <option value="">كل الأجناس</option>
-                <option value="male">رجال</option>
-                <option value="female">نساء</option>
-              </select>
-              <select
-                value={userSearch.governorate}
-                onChange={(e) => setUserSearch({ ...userSearch, governorate: e.target.value })}
-                className="px-3 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm"
-              >
-                <option value="">كل المحافظات</option>
-                {IRAQI_GOVERNORATES.map((g) => (
-                  <option key={g} value={g}>{g}</option>
-                ))}
-              </select>
-              <select
-                value={userSearch.status}
-                onChange={(e) => setUserSearch({ ...userSearch, status: e.target.value })}
-                className="px-3 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm"
-              >
-                <option value="">كل الحالات</option>
-                <option value="active">نشط</option>
-                <option value="restricted">مقيد</option>
-                <option value="suspended">معلق</option>
-                <option value="banned">محظور</option>
-              </select>
+            <div className="bg-white rounded-2xl border border-[#e3e8f0] p-4 space-y-3">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <input
+                  type="text"
+                  placeholder="بحث بالاسم أو المعرّف أو ID..."
+                  value={userSearch.q}
+                  onChange={(e) => setUserSearch({ ...userSearch, q: e.target.value })}
+                  className="px-3.5 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm lg:col-span-2"
+                />
+                <select
+                  value={userSearch.gender}
+                  onChange={(e) => setUserSearch({ ...userSearch, gender: e.target.value })}
+                  className="px-3 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm"
+                >
+                  <option value="">كل الأجناس</option>
+                  <option value="male">رجال</option>
+                  <option value="female">نساء</option>
+                </select>
+                <select
+                  value={userSearch.governorate}
+                  onChange={(e) => setUserSearch({ ...userSearch, governorate: e.target.value })}
+                  className="px-3 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm"
+                >
+                  <option value="">كل المحافظات</option>
+                  {IRAQI_GOVERNORATES.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+                <select
+                  value={userSearch.status}
+                  onChange={(e) => setUserSearch({ ...userSearch, status: e.target.value })}
+                  className="px-3 py-2.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm"
+                >
+                  <option value="">كل الحالات</option>
+                  <option value="active">نشط</option>
+                  <option value="restricted">مقيد</option>
+                  <option value="suspended">معلق</option>
+                  <option value="banned">محظور</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[#f1f5f9]">
+                <select
+                  value={extraFilters.maritalStatus}
+                  onChange={(e) => setExtraFilters({ ...extraFilters, maritalStatus: e.target.value })}
+                  className="px-3 py-2 rounded-xl bg-[#f8fafc] border border-[#e7ebf2] text-xs"
+                >
+                  <option value="">كل الحالات الاجتماعية</option>
+                  {Array.from(new Set([...MARITAL_STATUS_MALE, ...MARITAL_STATUS_FEMALE])).map((ms) => (
+                    <option key={ms} value={ms}>{ms}</option>
+                  ))}
+                </select>
+                <select
+                  value={extraFilters.hasChildren}
+                  onChange={(e) => setExtraFilters({ ...extraFilters, hasChildren: e.target.value })}
+                  className="px-3 py-2 rounded-xl bg-[#f8fafc] border border-[#e7ebf2] text-xs"
+                >
+                  <option value="">الأولاد: الكل</option>
+                  <option value="yes">لديه/لديها أولاد</option>
+                  <option value="no">بدون أولاد</option>
+                </select>
+                <select
+                  value={extraFilters.lineage}
+                  onChange={(e) => setExtraFilters({ ...extraFilters, lineage: e.target.value })}
+                  className="px-3 py-2 rounded-xl bg-[#f8fafc] border border-[#e7ebf2] text-xs"
+                >
+                  <option value="">النسب (شيعة): الكل</option>
+                  <option value="سادة">سادة</option>
+                  <option value="عوام">عوام</option>
+                </select>
+                <select
+                  value={extraFilters.covenant}
+                  onChange={(e) => setExtraFilters({ ...extraFilters, covenant: e.target.value })}
+                  className="px-3 py-2 rounded-xl bg-[#f8fafc] border border-[#e7ebf2] text-xs"
+                >
+                  <option value="">الميثاق: الكل</option>
+                  <option value="accepted">وقّع الميثاق</option>
+                  <option value="pending">لم يوقّع بعد</option>
+                </select>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[#5f6470]">
+                <span className="tabular-nums">عرض {filteredUsers.length} من أصل {users.length} حساب</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserSearch({ q: '', gender: '', governorate: '', status: '' });
+                    setExtraFilters({ maritalStatus: '', hasChildren: '', lineage: '', covenant: '' });
+                  }}
+                  className="text-[#0a63e0] font-semibold cursor-pointer"
+                >
+                  إعادة ضبط الفلاتر
+                </button>
+              </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-[#e7e9ee] overflow-x-auto">
+            <div className="bg-white rounded-2xl border border-[#e3e8f0] overflow-x-auto">
               <table className="w-full text-sm text-right">
                 <thead className="bg-[#f6f7f9] text-xs text-[#5f6470] border-b border-[#e7e9ee]">
                   <tr>
                     <th className="p-3.5">الاسم / المعرّف</th>
-                    <th className="p-3.5">التفاصيل</th>
-                    <th className="p-3.5">حالة كلمة المرور</th>
+                    <th className="p-3.5">التفاصيل الدقيقة</th>
+                    <th className="p-3.5">الأمان / الميثاق</th>
                     <th className="p-3.5">الحالة</th>
                     <th className="p-3.5">إجراءات إدارية</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e7e9ee]">
-                  {users.length === 0 ? (
+                  {filteredUsers.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="p-10 text-center text-[#5f6470]">
                         لا توجد حسابات حقيقية مسجلة مطابقة لخيارات البحث حالياً.
                       </td>
                     </tr>
                   ) : (
-                    users.map((u) => (
-                      <tr key={u.id} className="hover:bg-[#f6f7f9]/60">
+                    filteredUsers.map((u) => (
+                      <tr key={u.id} className="hover:bg-[#f4f8fe]/70 transition-colors">
                         <td className="p-3.5">
-                          <div className="font-bold text-[#111318]">{u.displayName}</div>
-                          <div dir="ltr" className="text-xs font-mono text-[#0a63e0] text-right">{u.handle}</div>
-                          <div className="text-[10px] text-[#5f6470] tabular-nums">
-                            {new Date(u.createdAt).toLocaleDateString('ar-IQ')}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedUser(u)}
+                            className="text-right cursor-pointer group"
+                          >
+                            <div className="font-bold text-[#111318] group-hover:text-[#0a63e0] flex items-center gap-1.5">
+                              <span>{u.displayName}</span>
+                              {u.isOnline && <span className="w-2 h-2 rounded-full bg-[#16a34a]" title="متصل" />}
+                            </div>
+                            <div dir="ltr" className="text-xs font-mono text-[#0a63e0] text-right">{u.handle}</div>
+                            <div className="text-[10px] text-[#5f6470] tabular-nums">
+                              {new Date(u.createdAt).toLocaleDateString('ar-IQ')}
+                            </div>
+                          </button>
+                        </td>
+                        <td className="p-3.5 text-xs text-[#5f6470] leading-5">
+                          <div>{u.gender === 'male' ? 'رجل' : 'امرأة'} · {u.age} سنة · {u.governorate}</div>
+                          <div>
+                            {u.maritalStatus}
+                            {u.hasChildren === true
+                              ? ` (${u.childrenCount ? `${u.childrenCount} ولد` : 'يوجد أولاد'})`
+                              : ''}
+                            {' · '}{u.education}
+                          </div>
+                          <div className="text-[11px] text-[#0b1a45]">
+                            {isShiaSect(u.sect) && u.lineage ? `${u.lineage} · ` : ''}
+                            {u.marriageReadiness || ''}
                           </div>
                         </td>
-                        <td className="p-3.5 text-xs text-[#5f6470]">
-                          {u.gender === 'male' ? 'رجل' : 'امرأة'} · {u.age} سنة · {u.governorate}
-                          <br />
-                          {u.maritalStatus} · {u.education}
+                        <td className="p-3.5 text-[11px] text-[#5f6470] leading-5">
+                          <div>{u.passwordStatus}</div>
+                          <div className={u.covenantAccepted ? 'text-[#15803d] font-semibold' : 'text-[#d97706]'}>
+                            {u.covenantAccepted ? 'الميثاق: موقّع' : 'الميثاق: لم يوقّع'}
+                          </div>
                         </td>
-                        <td className="p-3.5 text-[11px] text-[#5f6470]">{u.passwordStatus}</td>
                         <td className="p-3.5 text-xs">
-                          <span className="font-semibold">
+                          <span
+                            className={`font-bold ${
+                              u.status === 'active'
+                                ? 'text-[#15803d]'
+                                : u.status === 'banned'
+                                  ? 'text-[#dc2626]'
+                                  : 'text-[#b45309]'
+                            }`}
+                          >
                             {u.status === 'active' ? 'نشط' : u.status === 'restricted' ? 'مقيد' : u.status === 'suspended' ? 'معلق' : 'محظور'}
                           </span>
                           {u.isHidden && <div className="text-[11px] text-[#5f6470]">مخفي من البحث</div>}
                         </td>
                         <td className="p-3.5">
                           <div className="flex flex-wrap gap-1.5 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUser(u)}
+                              className="px-2.5 py-1 rounded-full bg-[#eef4fd] text-[#0a63e0] font-semibold cursor-pointer"
+                            >
+                              فحص دقيق
+                            </button>
                             <button
                               type="button"
                               onClick={() => void moderateUser(u.id, { isHidden: !u.isHidden })}
@@ -548,7 +884,7 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
                       onClick={async () => {
                         await adminResolveReport(r.id, 'resolved');
                         flash('ok', 'تم إغلاق البلاغ.');
-                        await loadAll();
+                        await loadAll(true);
                       }}
                       className="px-3.5 py-1.5 rounded-full bg-[#0a63e0] text-white cursor-pointer"
                     >
@@ -692,20 +1028,20 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
                 ))}
               </div>
               <div className="pt-3 border-t border-[#e7e9ee] space-y-2">
-                <div className="text-xs font-semibold">اختبر جملة ضد الفلتر الذكي:</div>
+                <div className="text-xs font-semibold">اختبر جملة ضد الفلتر الذكي (مع كشف التحايل والسياق):</div>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={profTestText}
                     onChange={(e) => setProfTestText(e.target.value)}
-                    placeholder="اكتب عبارة للاختبار..."
+                    placeholder="اكتب عبارة للاختبار (مثل: احبچ، س ك س، عمري 26 سنة)..."
                     className="flex-1 px-3 py-2 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => {
-                      const res = checkProfanity(profTestText, settings.bannedWords, settings.safeAllowlist);
-                      setProfTestResult({ isFlagged: res.isFlagged, matchedTerm: res.matchedTerm });
+                      const res = checkChatModeration(profTestText, settings.bannedWords, settings.safeAllowlist);
+                      setProfTestResult(res);
                     }}
                     className="px-4 py-2 rounded-xl bg-[#0b1a45] text-white text-xs cursor-pointer"
                   >
@@ -713,10 +1049,115 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
                   </button>
                 </div>
                 {profTestResult && (
-                  <p className={`text-xs font-medium ${profTestResult.isFlagged ? 'text-[#b91c1c]' : 'text-[#15803d]'}`}>
-                    {profTestResult.isFlagged ? `تم منع العبارة (مطابقة: ${profTestResult.matchedTerm})` : 'العبارة سليمة ومسموح بإرسالها.'}
-                  </p>
+                  <div
+                    className={`rounded-xl border px-3 py-2 text-xs leading-6 ${
+                      profTestResult.isFlagged
+                        ? 'bg-[#fffbeb] border-[#fcd34d] text-[#92400e]'
+                        : 'bg-[#f0fdf4] border-[#bbf7d0] text-[#166534]'
+                    }`}
+                  >
+                    {profTestResult.isFlagged ? (
+                      <div className="space-y-0.5">
+                        <div className="font-bold">
+                          يُمنع بسبب سياسة المنصة — الإجراء: إنذار فقط ومنع الإرسال
+                        </div>
+                        <div>
+                          المطابقة: <span className="font-semibold">{profTestResult.matchedTerm}</span>
+                          {profTestResult.category && <> · الفئة: <span className="font-semibold">{profTestResult.category}</span></>}
+                        </div>
+                        <div>
+                          الشدة: <span className="font-semibold">{profTestResult.severity ?? 5}/5</span>
+                          {profTestResult.severityLabel && <> ({profTestResult.severityLabel})</>}
+                          {profTestResult.dialect && <> · اللهجة: {profTestResult.dialect}</>}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="font-medium">
+                        العبارة سليمة ومسموح بإرسالها
+                        {profTestResult.contextApplied ? ' (تم السماح تلقائياً بفضل حماية السياق المحايد).' : '.'}
+                      </div>
+                    )}
+                  </div>
                 )}
+              </div>
+
+              <div className="pt-3 border-t border-[#e7e9ee] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#111318]">
+                    القاموس العراقي المدمج (إنذار فقط، بدون استهلاك قراءات)
+                  </div>
+                  <span className="text-[11px] font-medium text-[#5c6475]">
+                    {IRAQI_MODERATION_DICTIONARY.length} مدخلاً عبر {MODERATION_CATEGORIES.length} فئات
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={dictSearch}
+                    onChange={(e) => setDictSearch(e.target.value)}
+                    placeholder="بحث داخل القاموس..."
+                    className="px-3 py-1.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-xs"
+                  />
+                  <select
+                    value={dictCategory}
+                    onChange={(e) => setDictCategory(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-xs"
+                  >
+                    <option value="">كل الفئات ({MODERATION_CATEGORIES.length})</option>
+                    {MODERATION_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={dictSeverity}
+                    onChange={(e) => setDictSeverity(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee] text-xs"
+                  >
+                    <option value="">كل درجات الشدة (1–5)</option>
+                    {([1, 2, 3, 4, 5] as const).map((lvl) => (
+                      <option key={lvl} value={String(lvl)}>
+                        شدة {lvl}: {MODERATION_SEVERITY_LABELS[lvl]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="max-h-52 overflow-y-auto rounded-xl border border-[#e7e9ee] divide-y divide-[#eef1f5] bg-[#fafbfc]">
+                  {IRAQI_MODERATION_DICTIONARY.filter((entry) => {
+                    if (dictCategory && entry.category !== dictCategory) return false;
+                    if (dictSeverity && String(entry.severity) !== dictSeverity) return false;
+                    const q = dictSearch.trim();
+                    if (q) {
+                      const inWord = entry.word.includes(q);
+                      const inVars = entry.variations?.some((v) => v.includes(q));
+                      if (!inWord && !inVars) return false;
+                    }
+                    return true;
+                  })
+                    .slice(0, 120)
+                    .map((entry, idx) => (
+                      <div key={`${entry.category}_${entry.word}_${idx}`} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <span className="font-bold text-[#111318]">{entry.word}</span>
+                          {entry.variations && entry.variations.length > 0 && (
+                            <span className="text-[#6b7280] mr-1.5">(+{entry.variations.length} صيغة)</span>
+                          )}
+                          {entry.contextSensitive && (
+                            <span className="mr-1.5 text-[10px] font-semibold text-[#b45309]">حسب السياق</span>
+                          )}
+                          <div className="text-[10px] text-[#5c6475]">{entry.category}</div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 text-[10px] text-[#4b5563]">
+                          <span>{entry.dialect}</span>
+                          <span>·</span>
+                          <span>{entry.gender === 'male' ? 'للرجال' : entry.gender === 'female' ? 'للنساء' : 'للكل'}</span>
+                          <span>·</span>
+                          <span className="font-semibold text-[#92400e]">
+                            شدة {entry.severity}: {MODERATION_SEVERITY_LABELS[entry.severity]}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                </div>
               </div>
             </div>
 
@@ -1063,6 +1504,160 @@ export const AdminDashboard: React.FC<Props> = ({ onExit, onSettingsChanged }) =
           </div>
         )}
       </main>
+
+      {/* Precision User Detail Inspector Modal */}
+      {selectedUser && (
+        <div className="fixed inset-0 z-[70] bg-[#0b1a45]/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="mithaq-enter w-full max-w-2xl max-h-[90vh] flex flex-col bg-white rounded-[30px] border border-[#dce4f2] overflow-hidden shadow-2xl">
+            <div className="px-6 py-4 bg-[#0b1a45] text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-lg font-extrabold truncate">{selectedUser.displayName}</h3>
+                <div dir="ltr" className="text-xs font-mono text-[#f4d58a] text-right truncate">
+                  {selectedUser.handle} · {selectedUser.id}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedUser(null)}
+                aria-label="إغلاق"
+                className="w-9 h-9 rounded-full bg-white/15 grid place-items-center cursor-pointer hover:bg-white/25"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {[
+                  { label: 'الجنس', value: selectedUser.gender === 'male' ? 'رجل' : 'امرأة' },
+                  { label: 'العمر', value: `${selectedUser.age} سنة` },
+                  { label: 'المحافظة', value: selectedUser.governorate },
+                  { label: 'الحالة الاجتماعية', value: selectedUser.maritalStatus },
+                  {
+                    label: 'الأولاد',
+                    value:
+                      selectedUser.hasChildren === true
+                        ? `${selectedUser.childrenCount ? `${selectedUser.childrenCount} ولد` : 'يوجد أولاد'}${selectedUser.childrenCustody ? ` (${selectedUser.childrenCustody})` : ''}`
+                        : selectedUser.hasChildren === false
+                          ? 'لا يوجد'
+                          : 'غير محدد',
+                  },
+                  { label: 'الاستعداد للزواج', value: selectedUser.marriageReadiness || 'غير محدد' },
+                  { label: 'التحصيل الدراسي', value: selectedUser.education },
+                  { label: 'العمل', value: selectedUser.occupation },
+                  { label: 'الطول', value: selectedUser.heightCm ? `${selectedUser.heightCm} سم` : '—' },
+                  { label: 'الديانة', value: selectedUser.religion || '—' },
+                  { label: 'المذهب', value: selectedUser.sect || 'غير محدد' },
+                  ...(isShiaSect(selectedUser.sect) ? [{ label: 'النسب (شيعة)', value: selectedUser.lineage || 'غير محدد' }] : []),
+                  { label: 'الالتزام الديني', value: selectedUser.religiosity || '—' },
+                  { label: 'وضع السكن', value: selectedUser.housingType || 'غير محدد' },
+                  { label: 'الاستقرار المادي', value: selectedUser.incomeStability || 'غير محدد' },
+                  { label: 'القومية', value: selectedUser.ethnicity || 'غير محدد' },
+                  ...(selectedUser.gender === 'female' ? [{ label: 'طبيعة الحجاب', value: selectedUser.hijabStyle || 'غير محدد' }] : []),
+                  { label: 'الميثاق', value: selectedUser.covenantAccepted ? 'موقّع' : 'لم يوقّع' },
+                  { label: 'الحضور', value: selectedUser.isOnline ? 'متصل الآن' : selectedUser.lastSeenAt ? new Date(selectedUser.lastSeenAt).toLocaleString('ar-IQ') : 'غير متاح' },
+                  { label: 'محاولات دخول فاشلة', value: String(selectedUser.failedLoginAttempts) },
+                  { label: 'تاريخ التسجيل', value: new Date(selectedUser.createdAt).toLocaleString('ar-IQ') },
+                ].map((item) => (
+                  <div key={item.label} className="p-3 rounded-xl bg-[#f6f7f9] border border-[#e7e9ee]">
+                    <div className="text-[10px] text-[#5f6470]">{item.label}</div>
+                    <div className="font-bold text-[#111318] mt-0.5">{item.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              {selectedUser.hobbies && selectedUser.hobbies.length > 0 && (
+                <div className="p-4 rounded-2xl bg-[#f8fafc] border border-[#e7ebf2] space-y-1.5">
+                  <div className="font-bold text-[#0b1a45]">الهوايات والاهتمامات</div>
+                  <p className="text-[#383c47] leading-6">{selectedUser.hobbies.join(' · ')}</p>
+                </div>
+              )}
+
+              {selectedUser.globalLifestyle && Object.keys(selectedUser.globalLifestyle).length > 0 && (() => {
+                const arLabels: Record<string, string> = {
+                  communicationStyle: 'أسلوب التواصل',
+                  conflictResolution: 'إدارة الخلافات',
+                  emotionalNeeds: 'الاحتياج العاطفي',
+                  financialStyle: 'الإدارة المالية',
+                  familyInvolvement: 'حدود الأهل',
+                  childrenTiming: 'توقيت الأطفال',
+                  parentingStyle: 'أسلوب التربية',
+                  smokingHabit: 'التدخين',
+                  socialEnergy: 'الطبع الاجتماعي',
+                  relocationWillingness: 'الانتقال والسفر',
+                  healthActivity: 'الصحة والرياضة',
+                  languages: 'اللغات',
+                };
+                return (
+                  <div className="p-4 rounded-2xl bg-[#eef4fd]/60 border border-[#cfe0fa] space-y-2">
+                    <div className="font-bold text-[#0b1a45]">القيم ونمط الحياة العالمية</div>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {Object.entries(selectedUser.globalLifestyle).map(([k, v]) => {
+                        if (!v || (Array.isArray(v) && v.length === 0)) return null;
+                        return (
+                          <div key={k} className="text-[#1f2937]">
+                            <strong className="text-[#0a63e0]">{arLabels[k] || k}:</strong>{' '}
+                            {Array.isArray(v) ? v.join('، ') : String(v)}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {selectedUser.riskFlags && selectedUser.riskFlags.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-[#fef2f2] border border-[#fecaca] text-[#991b1b]">
+                  <strong>ملاحظات مخاطر:</strong> {selectedUser.riskFlags.join(' · ')}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2 pt-3 border-t border-[#e7e9ee]">
+                <button
+                  type="button"
+                  onClick={() => void moderateUser(selectedUser.id, { isHidden: !selectedUser.isHidden })}
+                  className="px-4 py-2 rounded-full bg-[#f6f7f9] border border-[#e7e9ee] font-semibold cursor-pointer"
+                >
+                  {selectedUser.isHidden ? 'إظهار في البحث' : 'إخفاء من البحث'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void moderateUser(selectedUser.id, { acceptingRequests: !selectedUser.acceptingRequests })}
+                  className="px-4 py-2 rounded-full bg-[#f6f7f9] border border-[#e7e9ee] font-semibold cursor-pointer"
+                >
+                  {selectedUser.acceptingRequests ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}
+                </button>
+                {selectedUser.status !== 'suspended' && (
+                  <button
+                    type="button"
+                    onClick={() => void moderateUser(selectedUser.id, { status: 'suspended' })}
+                    className="px-4 py-2 rounded-full bg-[#fffbeb] text-[#92400e] font-semibold cursor-pointer"
+                  >
+                    تعليق الحساب
+                  </button>
+                )}
+                {selectedUser.status !== 'banned' ? (
+                  <button
+                    type="button"
+                    onClick={() => void moderateUser(selectedUser.id, { status: 'banned' })}
+                    className="px-4 py-2 rounded-full bg-[#fef2f2] text-[#b91c1c] font-semibold cursor-pointer"
+                  >
+                    حظر نهائي
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void moderateUser(selectedUser.id, { status: 'active' })}
+                    className="px-4 py-2 rounded-full bg-[#f0fdf4] text-[#15803d] font-semibold cursor-pointer"
+                  >
+                    إعادة تفعيل الحساب
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

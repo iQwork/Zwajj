@@ -56,7 +56,7 @@ service cloud.firestore {
 
     function isValidProfile(data) {
       return data.keys().hasAll(['ownerId', 'displayName', 'gender', 'age', 'governorate', 'maritalStatus', 'education', 'occupation', 'isHidden', 'acceptingRequests', 'hideWeight', 'hideSect', 'covenantAccepted', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'displayName', 'gender', 'age', 'birthDate', 'governorate', 'maritalStatus', 'education', 'occupation', 'heightCm', 'weightKg', 'religiosity', 'religion', 'sect', 'hobbies', 'maleDetails', 'femaleDetails', 'preferences', 'isHidden', 'acceptingRequests', 'hideWeight', 'hideSect', 'covenantAccepted', 'covenantAcceptedAt', 'isOnline', 'lastSeenAt', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'gender', 'age', 'birthDate', 'governorate', 'maritalStatus', 'hasChildren', 'childrenCount', 'childrenCustody', 'education', 'occupation', 'housingType', 'incomeStability', 'ethnicity', 'hijabStyle', 'marriageReadiness', 'heightCm', 'weightKg', 'religiosity', 'religion', 'sect', 'lineage', 'hobbies', 'globalLifestyle', 'maleDetails', 'femaleDetails', 'preferences', 'isHidden', 'acceptingRequests', 'hideWeight', 'hideSect', 'hideLineage', 'covenantAccepted', 'covenantAcceptedAt', 'isOnline', 'lastSeenAt', 'status', 'createdAt', 'updatedAt'])
         && isValidId(data.ownerId)
         && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
         && data.gender in ['male', 'female']
@@ -64,14 +64,24 @@ service cloud.firestore {
         && (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 32))
         && data.governorate is string && data.governorate.size() >= 2 && data.governorate.size() <= 60
         && data.maritalStatus is string && data.maritalStatus.size() >= 2 && data.maritalStatus.size() <= 40
+        && (!('hasChildren' in data) || data.hasChildren == null || data.hasChildren is bool)
+        && (!('childrenCount' in data) || data.childrenCount == null || (data.childrenCount is int && data.childrenCount >= 0 && data.childrenCount <= 20))
+        && (!('childrenCustody' in data) || (data.childrenCustody is string && data.childrenCustody.size() <= 60))
         && data.education is string && data.education.size() >= 2 && data.education.size() <= 60
         && data.occupation is string && data.occupation.size() >= 2 && data.occupation.size() <= 60
+        && (!('housingType' in data) || (data.housingType is string && data.housingType.size() <= 60))
+        && (!('incomeStability' in data) || (data.incomeStability is string && data.incomeStability.size() <= 60))
+        && (!('ethnicity' in data) || (data.ethnicity is string && data.ethnicity.size() <= 50))
+        && (!('hijabStyle' in data) || (data.hijabStyle is string && data.hijabStyle.size() <= 60))
+        && (!('marriageReadiness' in data) || (data.marriageReadiness is string && data.marriageReadiness.size() <= 60))
         && (!('heightCm' in data) || (data.heightCm is int && data.heightCm >= 120 && data.heightCm <= 230))
         && (!('weightKg' in data) || data.weightKg == null || (data.weightKg is int && data.weightKg >= 30 && data.weightKg <= 250))
         && (!('religiosity' in data) || (data.religiosity is string && data.religiosity.size() <= 40))
         && (!('religion' in data) || (data.religion is string && data.religion.size() <= 40))
         && (!('sect' in data) || (data.sect is string && data.sect.size() <= 40))
+        && (!('lineage' in data) || (data.lineage is string && data.lineage.size() <= 40))
         && (!('hobbies' in data) || (data.hobbies is list && data.hobbies.size() <= 20))
+        && (!('globalLifestyle' in data) || data.globalLifestyle is map)
         && (!('maleDetails' in data) || data.maleDetails is map)
         && (!('femaleDetails' in data) || data.femaleDetails is map)
         && (!('preferences' in data) || data.preferences is map)
@@ -79,6 +89,7 @@ service cloud.firestore {
         && data.acceptingRequests is bool
         && data.hideWeight is bool
         && data.hideSect is bool
+        && (!('hideLineage' in data) || data.hideLineage is bool)
         && data.covenantAccepted is bool
         && (!('covenantAcceptedAt' in data) || (data.covenantAcceptedAt is string && data.covenantAcceptedAt.size() <= 64))
         && (!('isOnline' in data) || data.isOnline is bool)
@@ -220,6 +231,13 @@ service cloud.firestore {
         && data.grantedAt is timestamp;
     }
 
+    function isValidPresence(data) {
+      return data.keys().hasAll(['isOnline', 'lastSeenAt'])
+        && data.keys().hasOnly(['isOnline', 'lastSeenAt'])
+        && data.isOnline is bool
+        && data.lastSeenAt is timestamp;
+    }
+
     // ---------- Anonymous Handle Uniqueness Index ----------
     match /handles/{handle} {
       allow get: if isValidId(handle) && handle.size() >= 4 && handle.size() <= 32;
@@ -289,10 +307,14 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'age', 'birthDate', 'governorate', 'maritalStatus',
-            'education', 'occupation', 'heightCm', 'weightKg', 'religiosity',
-            'religion', 'sect', 'hobbies', 'maleDetails', 'femaleDetails',
-            'preferences', 'isHidden', 'acceptingRequests', 'hideWeight',
-            'hideSect', 'covenantAccepted', 'covenantAcceptedAt',
+            'hasChildren', 'childrenCount', 'childrenCustody',
+            'education', 'occupation', 'housingType', 'incomeStability',
+            'ethnicity', 'hijabStyle', 'marriageReadiness',
+            'heightCm', 'weightKg', 'religiosity',
+            'religion', 'sect', 'lineage', 'hobbies', 'globalLifestyle',
+            'maleDetails', 'femaleDetails', 'preferences', 'isHidden',
+            'acceptingRequests', 'hideWeight', 'hideSect', 'hideLineage',
+            'covenantAccepted', 'covenantAcceptedAt',
             'isOnline', 'lastSeenAt', 'updatedAt'
           ]))
       );
@@ -540,6 +562,16 @@ service cloud.firestore {
       allow get, list: if isAdmin();
       allow create: if isValidId(logId) && isAdmin() && isValidAdminAuditLog(incoming()) && incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // ---------- Lightweight Presence (~90 bytes per doc) ----------
+    match /presence/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) && isOwner(uid)
+        && isValidPresence(incoming())
+        && incoming().lastSeenAt == request.time;
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
     }
   }
 }

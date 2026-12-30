@@ -13,6 +13,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -34,9 +35,10 @@ import {
   DEFAULT_PRIORITIES_MALE,
   NO_PHOTOS_QUOTE,
   PROFANITY_REJECTION_MESSAGE,
+  isShiaSect,
 } from '../../shared/constants.ts';
 import { computeMutualCompatibility } from '../../shared/matching.ts';
-import { checkProfanity } from '../../shared/profanity.ts';
+import { checkChatModeration, checkProfanity, ModerationWarningError } from '../../shared/profanity.ts';
 import type {
   AdminStats,
   AdminUserSummary,
@@ -151,6 +153,9 @@ function mapAuthError(err: any): string {
   if (code === 'auth/popup-closed-by-user') {
     return 'تم إغلاق نافذة تسجيل الدخول بـ Google قبل الإكمال.';
   }
+  if (String(err?.message || '').includes('DB_TIMEOUT') || code === 'auth/internal-error') {
+    return 'انتهت مهلة ذاكرة المتصفح أثناء تسجيل الدخول (DB_TIMEOUT). أعد تحميل الصفحة أو امسح بيانات الموقع لهذا الرابط وجرّب مرة ثانية.';
+  }
   return err?.message || 'حدث خطأ غير متوقع، يرجى المحاولة لاحقاً.';
 }
 
@@ -224,7 +229,9 @@ function buildDefaultProfile(uid: string, displayName: string, gender: Gender): 
     religiosity: 'متوسط الالتزام',
     religion: 'مسلم',
     sect: '',
+    lineage: '',
     hobbies: [],
+    globalLifestyle: {},
     maleDetails:
       gender === 'male'
         ? {
@@ -265,6 +272,7 @@ function buildDefaultProfile(uid: string, displayName: string, gender: Gender): 
     acceptingRequests: true,
     hideWeight: false,
     hideSect: true,
+    hideLineage: false,
     status: 'active',
     createdAt: now,
     updatedAt: now,
@@ -299,8 +307,20 @@ function docToUserProfile(
     birthDate: safeStr(profileData.birthDate, 32, ''),
     governorate: safeStr(profileData.governorate, 60, 'بغداد'),
     maritalStatus: safeStr(profileData.maritalStatus, 40, base.maritalStatus),
+    hasChildren:
+      profileData.hasChildren === true ? true : profileData.hasChildren === false ? false : null,
+    childrenCount:
+      profileData.childrenCount === null || profileData.childrenCount === undefined
+        ? null
+        : safeInt(profileData.childrenCount, 0, 20, 0),
+    childrenCustody: safeStr(profileData.childrenCustody, 60, ''),
     education: safeStr(profileData.education, 60, 'بكالوريوس'),
     occupation: safeStr(profileData.occupation, 60, 'غير محدد'),
+    housingType: safeStr(profileData.housingType, 60, ''),
+    incomeStability: safeStr(profileData.incomeStability, 60, ''),
+    ethnicity: safeStr(profileData.ethnicity, 50, ''),
+    hijabStyle: safeStr(profileData.hijabStyle, 60, ''),
+    marriageReadiness: safeStr(profileData.marriageReadiness, 60, ''),
     heightCm: safeInt(profileData.heightCm, 120, 230, base.heightCm),
     weightKg:
       profileData.weightKg === null || profileData.weightKg === undefined
@@ -309,7 +329,12 @@ function docToUserProfile(
     religiosity: safeStr(profileData.religiosity, 40, 'متوسط الالتزام'),
     religion: safeStr(profileData.religion, 40, 'مسلم'),
     sect: safeStr(profileData.sect, 40, ''),
+    lineage: isShiaSect(safeStr(profileData.sect, 40, '')) ? safeStr(profileData.lineage, 40, '') : '',
     hobbies: Array.isArray(profileData.hobbies) ? profileData.hobbies.slice(0, 20) : [],
+    globalLifestyle:
+      profileData.globalLifestyle && typeof profileData.globalLifestyle === 'object'
+        ? { ...profileData.globalLifestyle }
+        : {},
     maleDetails: profileData.maleDetails ? { ...base.maleDetails!, ...profileData.maleDetails } : base.maleDetails,
     femaleDetails: profileData.femaleDetails ? { ...base.femaleDetails!, ...profileData.femaleDetails } : base.femaleDetails,
     preferences: profileData.preferences ? { ...base.preferences, ...profileData.preferences } : base.preferences,
@@ -320,6 +345,7 @@ function docToUserProfile(
     acceptingRequests: profileData.acceptingRequests !== false,
     hideWeight: Boolean(profileData.hideWeight),
     hideSect: profileData.hideSect !== false,
+    hideLineage: Boolean(profileData.hideLineage),
     isOnline: Boolean(profileData.isOnline),
     lastSeenAt: profileData.lastSeenAt ? tsToIso(profileData.lastSeenAt) : undefined,
     status: profileData.status || 'active',
@@ -329,6 +355,32 @@ function docToUserProfile(
 }
 
 function serializeProfileForFirestore(profile: UserProfile, isCreate = false) {
+  const gl = profile.globalLifestyle || {};
+  const cleanGlobal: Record<string, unknown> = {};
+  const glKeys = [
+    'communicationStyle',
+    'conflictResolution',
+    'financialStyle',
+    'familyInvolvement',
+    'childrenTiming',
+    'parentingStyle',
+    'smokingHabit',
+    'socialEnergy',
+    'relocationWillingness',
+    'emotionalNeeds',
+    'healthActivity',
+  ] as const;
+  for (const k of glKeys) {
+    const val = gl[k];
+    if (typeof val === 'string' && val.trim()) cleanGlobal[k] = safeStr(val, 100);
+  }
+  if (Array.isArray(gl.languages)) {
+    cleanGlobal.languages = gl.languages.filter((x) => typeof x === 'string').slice(0, 12);
+  }
+
+  const sectClean = safeStr(profile.sect, 40, '');
+  const lineageClean = isShiaSect(sectClean) ? safeStr(profile.lineage, 40, '') : '';
+
   const payload: Record<string, unknown> = {
     ownerId: profile.id,
     displayName: safeStr(profile.displayName, 60, 'عضو').padEnd(2, ' '),
@@ -337,8 +389,19 @@ function serializeProfileForFirestore(profile: UserProfile, isCreate = false) {
     birthDate: safeStr(profile.birthDate, 32, ''),
     governorate: safeStr(profile.governorate, 60, 'بغداد'),
     maritalStatus: safeStr(profile.maritalStatus, 40, profile.gender === 'male' ? 'أعزب' : 'عزباء'),
+    hasChildren: profile.hasChildren === true ? true : profile.hasChildren === false ? false : null,
+    childrenCount:
+      profile.hasChildren === true && profile.childrenCount !== null && profile.childrenCount !== undefined
+        ? safeInt(profile.childrenCount, 0, 20, 0)
+        : null,
+    childrenCustody: profile.hasChildren === true ? safeStr(profile.childrenCustody, 60, '') : '',
     education: safeStr(profile.education, 60, 'بكالوريوس'),
     occupation: safeStr(profile.occupation, 60, 'غير محدد'),
+    housingType: safeStr(profile.housingType, 60, ''),
+    incomeStability: safeStr(profile.incomeStability, 60, ''),
+    ethnicity: safeStr(profile.ethnicity, 50, ''),
+    hijabStyle: profile.gender === 'female' ? safeStr(profile.hijabStyle, 60, '') : '',
+    marriageReadiness: safeStr(profile.marriageReadiness, 60, ''),
     heightCm: safeInt(profile.heightCm, 120, 230, 170),
     weightKg:
       profile.weightKg === null || profile.weightKg === undefined
@@ -346,13 +409,16 @@ function serializeProfileForFirestore(profile: UserProfile, isCreate = false) {
         : safeInt(profile.weightKg, 30, 250, 70),
     religiosity: safeStr(profile.religiosity, 40, 'متوسط الالتزام'),
     religion: safeStr(profile.religion, 40, 'مسلم'),
-    sect: safeStr(profile.sect, 40, ''),
+    sect: sectClean,
+    lineage: lineageClean,
     hobbies: Array.isArray(profile.hobbies) ? profile.hobbies.filter((h) => typeof h === 'string').slice(0, 20) : [],
+    globalLifestyle: cleanGlobal,
     preferences: profile.preferences || defaultPreferences(profile.gender),
     isHidden: Boolean(profile.isHidden),
     acceptingRequests: profile.acceptingRequests !== false,
     hideWeight: Boolean(profile.hideWeight),
     hideSect: Boolean(profile.hideSect),
+    hideLineage: Boolean(profile.hideLineage),
     covenantAccepted: Boolean(profile.covenantAccepted),
     status: profile.status || 'active',
     updatedAt: serverTimestamp(),
@@ -380,11 +446,163 @@ function serializeFeaturesForFirestore(uid: string, features: FacialFeatures) {
   };
 }
 
-// Cached settings to avoid excessive reads
+// ---------- Scalable In-Memory TTL Caches (zero IndexedDB risk, cuts repeat reads drastically) ----------
+const SETTINGS_CACHE_TTL_MS = 300_000; // 5 min
+const PREVIEW_CACHE_TTL_MS = 240_000; // 4 min
+const FEATURES_CACHE_TTL_MS = 300_000; // 5 min
+const RELATIONS_CACHE_TTL_MS = 60_000; // 1 min
+const DISCOVER_POOL_TTL_MS = 90_000; // 90 s
+const ADMIN_BUNDLE_TTL_MS = 30_000; // 30 s
+
+interface CacheEntry<T> {
+  data: T;
+  ts: number;
+}
+
+type OtherUserPreview = {
+  id: string;
+  displayName: string;
+  gender: Gender;
+  age: number;
+  governorate: string;
+  isOnline?: boolean;
+  lastSeenAt?: string;
+};
+
 let cachedSettings: PlatformSettings | null = null;
+let cachedSettingsTs = 0;
+
+const profilePreviewCache = new Map<string, CacheEntry<RequestUserPreview>>();
+const otherUserCache = new Map<string, CacheEntry<OtherUserPreview>>();
+const featuresDocCache = new Map<string, CacheEntry<FacialFeatures | null>>();
+
+let userRelationsCache: {
+  uid: string;
+  ts: number;
+  blockedIds: Set<string>;
+  outByTarget: Map<string, DocumentData & { id: string }>;
+  inBySender: Map<string, DocumentData & { id: string }>;
+  featReqByTarget: Map<string, string>;
+} | null = null;
+
+const discoverPoolCache = new Map<string, CacheEntry<Array<{ id: string; data: DocumentData }>>>();
+let adminBundleCache: { ts: number; data: any } | null = null;
+
+export function clearUserCaches(): void {
+  profilePreviewCache.clear();
+  otherUserCache.clear();
+  featuresDocCache.clear();
+  userRelationsCache = null;
+  discoverPoolCache.clear();
+  adminBundleCache = null;
+}
+
+function invalidateRelationsCache(): void {
+  userRelationsCache = null;
+}
+
+function invalidateDiscoverCache(): void {
+  discoverPoolCache.clear();
+}
+
+function invalidateOwnProfileCaches(uid: string): void {
+  profilePreviewCache.delete(uid);
+  otherUserCache.delete(uid);
+  featuresDocCache.delete(uid);
+  discoverPoolCache.clear();
+}
+
+async function getCachedProfilePreview(id: string): Promise<RequestUserPreview | null> {
+  const now = Date.now();
+  const hit = profilePreviewCache.get(id);
+  if (hit && now - hit.ts < PREVIEW_CACHE_TTL_MS) return hit.data;
+  try {
+    const s = await getDoc(doc(db, 'profiles', id));
+    if (s.exists()) {
+      const pd = s.data();
+      const preview = profileDocToPreview(id, pd);
+      profilePreviewCache.set(id, { data: preview, ts: now });
+      otherUserCache.set(id, {
+        data: {
+          id,
+          displayName: String(pd.displayName || 'عضو'),
+          gender: pd.gender === 'female' ? 'female' : 'male',
+          age: safeInt(pd.age, 18, 99, 25),
+          governorate: String(pd.governorate || ''),
+          isOnline: Boolean(pd.isOnline),
+          lastSeenAt: pd.lastSeenAt ? tsToIso(pd.lastSeenAt) : undefined,
+        },
+        ts: now,
+      });
+      return preview;
+    }
+  } catch {
+    // hidden profile
+  }
+  return null;
+}
+
+async function getCachedOtherUser(id: string): Promise<OtherUserPreview> {
+  const now = Date.now();
+  const hit = otherUserCache.get(id);
+  if (hit && now - hit.ts < PREVIEW_CACHE_TTL_MS) return hit.data;
+  try {
+    const s = await getDoc(doc(db, 'profiles', id));
+    if (s.exists()) {
+      const pd = s.data();
+      const item: OtherUserPreview = {
+        id,
+        displayName: String(pd.displayName || 'عضو'),
+        gender: pd.gender === 'female' ? 'female' : 'male',
+        age: safeInt(pd.age, 18, 99, 25),
+        governorate: String(pd.governorate || ''),
+        isOnline: Boolean(pd.isOnline),
+        lastSeenAt: pd.lastSeenAt ? tsToIso(pd.lastSeenAt) : undefined,
+      };
+      otherUserCache.set(id, { data: item, ts: now });
+      profilePreviewCache.set(id, { data: profileDocToPreview(id, pd), ts: now });
+      return item;
+    }
+  } catch {
+    // hidden profile
+  }
+  const fallback: OtherUserPreview = { id, displayName: 'محادثة خاصة', gender: 'male', age: 25, governorate: '' };
+  otherUserCache.set(id, { data: fallback, ts: now });
+  return fallback;
+}
+
+async function getCachedFeaturesDoc(targetUid: string): Promise<FacialFeatures | null> {
+  const now = Date.now();
+  const hit = featuresDocCache.get(targetUid);
+  if (hit && now - hit.ts < FEATURES_CACHE_TTL_MS) return hit.data;
+  try {
+    const fSnap = await getDoc(doc(db, 'features', targetUid));
+    if (fSnap.exists()) {
+      const fd = fSnap.data();
+      const feat: FacialFeatures = {
+        eyeShape: fd.eyeShape || 'متوسطة',
+        eyebrowLength: fd.eyebrowLength || 'متوسطة',
+        eyebrowDensity: fd.eyebrowDensity || 'متوسطة',
+        noseShapeId: fd.noseShapeId || 'nose_balanced',
+        smileType: fd.smileType || 'ابتسامة هادئة',
+        skinToneIndex: safeInt(fd.skinToneIndex, 0, 10, 5),
+        allowDirectView: Boolean(fd.allowDirectView),
+      };
+      featuresDocCache.set(targetUid, { data: feat, ts: now });
+      return feat;
+    }
+    featuresDocCache.set(targetUid, { data: null, ts: now });
+    return null;
+  } catch {
+    // rules denied — keep hidden until approved
+    return null;
+  }
+}
 
 export async function getPublicSettings(forceRefresh = false): Promise<PlatformSettings> {
-  if (cachedSettings && !forceRefresh) return cachedSettings;
+  if (cachedSettings && !forceRefresh && Date.now() - cachedSettingsTs < SETTINGS_CACHE_TTL_MS) {
+    return cachedSettings;
+  }
   try {
     const snap = await getDoc(doc(db, 'settings', 'platform'));
     if (snap.exists()) {
@@ -396,12 +614,13 @@ export async function getPublicSettings(forceRefresh = false): Promise<PlatformS
         logoUrl: sanitizeImageUrl(payload.logoUrl || ''),
         updatedAt: tsToIso(snap.data().updatedAt),
       };
+      cachedSettingsTs = Date.now();
       return cachedSettings;
     }
   } catch {
     // Fallback cleanly to defaults if doc doesn't exist yet
   }
-  return DEFAULT_PLATFORM_SETTINGS;
+  return cachedSettings || DEFAULT_PLATFORM_SETTINGS;
 }
 
 // ---------- User Auth (Zero Email/Phone UI via Hidden Synthetic Handle Address) ----------
@@ -438,7 +657,10 @@ export async function registerUser(params: {
   if (!strength.ok) throw new Error(strength.errors[0] || 'كلمة المرور ضعيفة.');
 
   const settings = await getPublicSettings();
-  const nameCheck = checkProfanity(name, settings.bannedWords, settings.safeAllowlist);
+  const nameCheck = checkProfanity(name, settings.bannedWords, settings.safeAllowlist, {
+    mode: 'profile',
+    includeDictionary: true,
+  });
   if (nameCheck.isFlagged) throw new Error('يرجى اختيار اسم لائق ومحترم.');
 
   let cred;
@@ -544,7 +766,10 @@ export async function completeGoogleUserRegistration(params: {
   if (!HANDLE_RE.test(handle)) throw new Error('المعرف الخاص يجب أن يكون 4-32 حرفاً إنجليزياً أو أرقاماً أو (_ / -).');
 
   const settings = await getPublicSettings();
-  const nameCheck = checkProfanity(name, settings.bannedWords, settings.safeAllowlist);
+  const nameCheck = checkProfanity(name, settings.bannedWords, settings.safeAllowlist, {
+    mode: 'profile',
+    includeDictionary: true,
+  });
   if (nameCheck.isFlagged) throw new Error('يرجى اختيار اسم لائق ومحترم.');
 
   const handleCheck = await checkHandleAvailable(handle);
@@ -599,11 +824,14 @@ export async function logoutCurrentUser(): Promise<void> {
   } catch {
     // ignore on logout
   }
+  clearUserCaches();
   await signOut(auth);
 }
 
-// ---------- Live Presence (Quota-Friendly Throttled Heartbeat) ----------
-const PRESENCE_ONLINE_WINDOW_MS = 115_000;
+// ---------- Ultra-Lightweight Live Presence (~90 bytes doc + Cross-Tab Lock: >95% fewer bytes) ----------
+const PRESENCE_ONLINE_WINDOW_MS = 390_000; // 6.5 min online window for 5-min heartbeat
+const PRESENCE_REPEAT_THROTTLE_MS = 300_000; // 5 min repeat same-state throttle
+const PRESENCE_FLIP_DEBOUNCE_MS = 15_000; // prevent tab-switch spam
 let lastPresenceWriteMs = 0;
 let lastPresenceState: boolean | null = null;
 
@@ -643,16 +871,39 @@ export async function updateMyPresence(isOnline: boolean, force = false): Promis
   const uid = auth.currentUser?.uid;
   if (!uid) return;
   const now = Date.now();
-  if (!force && lastPresenceState === isOnline && now - lastPresenceWriteMs < 45_000) {
+  const lockKey = `mithaq_presence_ts_${uid}`;
+  if (!force && lastPresenceState === isOnline && now - lastPresenceWriteMs < PRESENCE_REPEAT_THROTTLE_MS) {
     return;
+  }
+  if (!force && lastPresenceState !== null && lastPresenceState !== isOnline && now - lastPresenceWriteMs < PRESENCE_FLIP_DEBOUNCE_MS) {
+    return;
+  }
+  // Cross-tab lock so multiple open tabs only write one heartbeat every 5 minutes
+  if (!force && isOnline && typeof localStorage !== 'undefined') {
+    try {
+      const prevTabTs = Number(localStorage.getItem(lockKey) || '0');
+      if (Number.isFinite(prevTabTs) && prevTabTs > 0 && now - prevTabTs < PRESENCE_REPEAT_THROTTLE_MS) {
+        lastPresenceWriteMs = prevTabTs;
+        lastPresenceState = true;
+        return;
+      }
+      localStorage.setItem(lockKey, String(now));
+    } catch {
+      // ignore storage errors
+    }
+  } else if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(lockKey, isOnline ? String(now) : '0');
+    } catch {
+      // ignore storage errors
+    }
   }
   lastPresenceWriteMs = now;
   lastPresenceState = isOnline;
   try {
-    await updateDoc(doc(db, 'profiles', uid), {
+    await setDoc(doc(db, 'presence', uid), {
       isOnline,
       lastSeenAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
     });
   } catch {
     // ignore transient offline errors on presence heartbeat
@@ -665,7 +916,7 @@ export function subscribeUserPresence(
 ): () => void {
   if (!uid) return () => {};
   return onSnapshot(
-    doc(db, 'profiles', uid),
+    doc(db, 'presence', uid),
     (snap) => {
       if (!snap.exists()) return;
       const d = snap.data();
@@ -693,7 +944,11 @@ function profileDocToPreview(id: string, pd: DocumentData): RequestUserPreview {
     education: String(pd.education || ''),
     occupation: String(pd.occupation || ''),
     maritalStatus: String(pd.maritalStatus || ''),
+    hasChildren: pd.hasChildren === true ? true : pd.hasChildren === false ? false : null,
+    childrenCount:
+      pd.childrenCount === null || pd.childrenCount === undefined ? null : safeInt(pd.childrenCount, 0, 20, 0),
     religiosity: String(pd.religiosity || ''),
+    lineage: pd.hideLineage || !isShiaSect(pd.sect) ? undefined : pd.lineage ? String(pd.lineage) : undefined,
     heightCm: safeInt(pd.heightCm, 120, 230, gender === 'male' ? 175 : 162),
     summaryNote,
   };
@@ -771,26 +1026,9 @@ export async function getProfileCardById(
     }
   }
 
-  let visibleFeatures: FacialFeatures | null = null;
-  try {
-    const featSnap = await getDoc(doc(db, 'features', targetUid));
-    if (featSnap.exists()) {
-      const fd = featSnap.data();
-      if (fd.allowDirectView && featureRequestStatus === 'none') {
-        featureRequestStatus = 'direct';
-      }
-      visibleFeatures = {
-        eyeShape: fd.eyeShape || 'متوسطة',
-        eyebrowLength: fd.eyebrowLength || 'متوسطة',
-        eyebrowDensity: fd.eyebrowDensity || 'متوسطة',
-        noseShapeId: fd.noseShapeId || 'nose_balanced',
-        smileType: fd.smileType || 'ابتسامة هادئة',
-        skinToneIndex: safeInt(fd.skinToneIndex, 0, 10, 5),
-        allowDirectView: Boolean(fd.allowDirectView),
-      };
-    }
-  } catch {
-    // rules denied — keep hidden until approved
+  let visibleFeatures: FacialFeatures | null = await getCachedFeaturesDoc(targetUid);
+  if (visibleFeatures && visibleFeatures.allowDirectView && featureRequestStatus === 'none') {
+    featureRequestStatus = 'direct';
   }
 
   const summaryNote =
@@ -805,13 +1043,23 @@ export async function getProfileCardById(
     age: other.age,
     governorate: other.governorate,
     maritalStatus: other.maritalStatus,
+    hasChildren: other.hasChildren,
+    childrenCount: other.childrenCount,
+    childrenCustody: other.childrenCustody,
     education: other.education,
     occupation: other.occupation,
+    housingType: other.housingType,
+    incomeStability: other.incomeStability,
+    ethnicity: other.ethnicity,
+    hijabStyle: other.hijabStyle,
+    marriageReadiness: other.marriageReadiness,
     heightCm: other.heightCm,
     weightKg: other.hideWeight ? undefined : other.weightKg,
     religiosity: other.religiosity,
     religion: other.religion,
     sect: other.hideSect ? undefined : other.sect,
+    lineage: other.hideLineage || !isShiaSect(other.sect) ? undefined : other.lineage,
+    globalLifestyle: other.globalLifestyle,
     hobbies: other.hobbies,
     acceptingRequests: other.acceptingRequests,
     summaryNote,
@@ -846,9 +1094,12 @@ export async function saveUserProfile(next: UserProfile): Promise<UserProfile> {
   ]
     .filter(Boolean)
     .join(' ');
-  const profCheck = checkProfanity(textToCheck, settings.bannedWords, settings.safeAllowlist);
+  const profCheck = checkProfanity(textToCheck, settings.bannedWords, settings.safeAllowlist, {
+    mode: 'profile',
+    includeDictionary: true,
+  });
   if (profCheck.isFlagged) {
-    throw new Error(PROFANITY_REJECTION_MESSAGE);
+    throw new ModerationWarningError(profCheck, PROFANITY_REJECTION_MESSAGE);
   }
 
   try {
@@ -860,6 +1111,7 @@ export async function saveUserProfile(next: UserProfile): Promise<UserProfile> {
     batch.update(doc(db, 'profiles', uid), serialized);
     batch.set(doc(db, 'features', uid), serializeFeaturesForFirestore(uid, next.features));
     await batch.commit();
+    invalidateOwnProfileCaches(uid);
     return { ...next, updatedAt: new Date().toISOString() };
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `profiles/${uid}`);
@@ -876,6 +1128,7 @@ export async function acceptCovenant(current: UserProfile): Promise<UserProfile>
       covenantAcceptedAt: nowIso,
       updatedAt: serverTimestamp(),
     });
+    invalidateOwnProfileCaches(uid);
     return { ...current, covenantAccepted: true, covenantAcceptedAt: nowIso, updatedAt: nowIso };
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `profiles/${uid}`);
@@ -905,7 +1158,9 @@ export async function deleteOwnAccount(): Promise<void> {
     batch.delete(doc(db, 'profiles', uid));
     batch.delete(doc(db, 'features', uid));
     batch.delete(doc(db, 'accounts_private', uid));
+    batch.delete(doc(db, 'presence', uid));
     await batch.commit();
+    clearUserCaches();
     await deleteUser(user);
   } catch (err) {
     throw new Error(mapAuthError(err));
@@ -920,6 +1175,12 @@ export interface DiscoverFilters {
   education: string;
   religion: string;
   religiosity: string;
+  lineage?: string;
+  hasChildren?: string; // '' | 'no' | 'yes'
+  marriageReadiness?: string;
+  smoking?: string;
+  childrenTiming?: string;
+  query?: string;
   hobby: string;
   ageMin: string;
   ageMax: string;
@@ -929,29 +1190,17 @@ export interface DiscoverFilters {
   pageSize?: number;
 }
 
-export async function discoverProfiles(
-  me: UserProfile,
-  filters: DiscoverFilters
-): Promise<{ items: PublicProfileCard[]; total: number; totalPages: number }> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) return { items: [], total: 0, totalPages: 1 };
-
-  const settings = await getPublicSettings();
-  const [profSnap, blocksSnap, reqOutSnap, reqInSnap, featReqSnap] = await Promise.all([
-    getDocs(
-      query(
-        collection(db, 'profiles'),
-        where('isHidden', '==', false),
-        where('status', '==', 'active'),
-        limit(120)
-      )
-    ),
-    getDocs(query(collection(db, 'blocks'), where('blockerId', '==', uid), limit(100))),
-    getDocs(query(collection(db, 'marriage_requests'), where('fromUserId', '==', uid), limit(100))),
-    getDocs(query(collection(db, 'marriage_requests'), where('toUserId', '==', uid), limit(100))),
-    getDocs(query(collection(db, 'feature_requests'), where('requesterId', '==', uid), limit(100))),
+async function getCachedUserRelations(uid: string) {
+  const now = Date.now();
+  if (userRelationsCache && userRelationsCache.uid === uid && now - userRelationsCache.ts < RELATIONS_CACHE_TTL_MS) {
+    return userRelationsCache;
+  }
+  const [blocksSnap, reqOutSnap, reqInSnap, featReqSnap] = await Promise.all([
+    getDocs(query(collection(db, 'blocks'), where('blockerId', '==', uid), limit(150))),
+    getDocs(query(collection(db, 'marriage_requests'), where('fromUserId', '==', uid), limit(150))),
+    getDocs(query(collection(db, 'marriage_requests'), where('toUserId', '==', uid), limit(150))),
+    getDocs(query(collection(db, 'feature_requests'), where('requesterId', '==', uid), limit(150))),
   ]);
-
   const blockedIds = new Set<string>(blocksSnap.docs.map((d) => String(d.data().blockedId)));
   const outByTarget = new Map<string, DocumentData & { id: string }>();
   reqOutSnap.docs.forEach((d) => outByTarget.set(String(d.data().toUserId), { id: d.id, ...d.data() }));
@@ -960,24 +1209,75 @@ export async function discoverProfiles(
   const featReqByTarget = new Map<string, string>();
   featReqSnap.docs.forEach((d) => featReqByTarget.set(String(d.data().targetId), String(d.data().status)));
 
+  userRelationsCache = { uid, ts: now, blockedIds, outByTarget, inBySender, featReqByTarget };
+  return userRelationsCache;
+}
+
+async function getDiscoverPool(targetGender: Gender): Promise<Array<{ id: string; data: DocumentData }>> {
+  const now = Date.now();
+  const key = targetGender;
+  const hit = discoverPoolCache.get(key);
+  if (hit && now - hit.ts < DISCOVER_POOL_TTL_MS) return hit.data;
+
+  let docs: Array<{ id: string; data: DocumentData }> = [];
+  try {
+    // Server-side opposite-gender filter eliminates ~50% wasted profile reads immediately
+    const snap = await getDocs(
+      query(
+        collection(db, 'profiles'),
+        where('isHidden', '==', false),
+        where('status', '==', 'active'),
+        where('gender', '==', targetGender),
+        limit(200)
+      )
+    );
+    docs = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  } catch {
+    // Safe fallback if a composite index is still building in Firestore
+    const snap = await getDocs(
+      query(
+        collection(db, 'profiles'),
+        where('isHidden', '==', false),
+        where('status', '==', 'active'),
+        limit(200)
+      )
+    );
+    docs = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  }
+  discoverPoolCache.set(key, { data: docs, ts: now });
+  return docs;
+}
+
+export async function discoverProfiles(
+  me: UserProfile,
+  filters: DiscoverFilters
+): Promise<{ items: PublicProfileCard[]; total: number; totalPages: number }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return { items: [], total: 0, totalPages: 1 };
+
+  const targetGender: Gender = me.gender === 'male' ? 'female' : 'male';
+  const [settings, pool, relations] = await Promise.all([
+    getPublicSettings(),
+    getDiscoverPool(targetGender),
+    getCachedUserRelations(uid),
+  ]);
+
+  const { blockedIds, outByTarget, inBySender, featReqByTarget } = relations;
   const ageMin = safeInt(filters.ageMin, 18, 99, 18);
   const ageMax = safeInt(filters.ageMax, 18, 99, 99);
   const minMatch = safeInt(filters.minMatch, 0, 100, 0);
+  const qLower = (filters.query || '').trim().toLowerCase();
 
   const candidates: PublicProfileCard[] = [];
-  for (const docSnap of profSnap.docs) {
-    if (docSnap.id === uid) continue;
-    if (blockedIds.has(docSnap.id)) continue;
+  for (const docItem of pool) {
+    if (docItem.id === uid) continue;
+    if (blockedIds.has(docItem.id)) continue;
 
-    const other = docToUserProfile(docSnap.id, docSnap.data());
+    const other = docToUserProfile(docItem.id, docItem.data);
     if (!other.covenantAccepted) continue;
 
-    // Gender filter
-    if (filters.gender === 'opposite') {
-      if (other.gender === me.gender) continue;
-    } else if (filters.gender === 'male' || filters.gender === 'female') {
-      if (other.gender !== filters.gender) continue;
-    }
+    // Strictly opposite gender matching only (men -> women, women -> men)
+    if (other.gender === me.gender) continue;
 
     if (other.age < ageMin || other.age > ageMax) continue;
     if (filters.governorate && other.governorate !== filters.governorate) continue;
@@ -985,12 +1285,34 @@ export async function discoverProfiles(
     if (filters.education && other.education !== filters.education) continue;
     if (filters.religion && other.religion !== filters.religion) continue;
     if (filters.religiosity && other.religiosity !== filters.religiosity) continue;
+    if (filters.lineage && isShiaSect(me.sect)) {
+      if (other.hideLineage || !isShiaSect(other.sect) || other.lineage !== filters.lineage) continue;
+    }
+    if (filters.hasChildren === 'no' && other.hasChildren === true) continue;
+    if (filters.hasChildren === 'yes' && other.hasChildren !== true) continue;
+    if (filters.marriageReadiness && other.marriageReadiness !== filters.marriageReadiness) continue;
+    if (filters.smoking && other.globalLifestyle?.smokingHabit !== filters.smoking) continue;
+    if (filters.childrenTiming && other.globalLifestyle?.childrenTiming !== filters.childrenTiming) continue;
     if (filters.hobby && !other.hobbies.includes(filters.hobby)) continue;
+    if (qLower) {
+      const hay = [
+        other.displayName,
+        other.governorate,
+        other.occupation,
+        other.education,
+        other.hideLineage ? '' : other.lineage || '',
+        other.hobbies.join(' '),
+        other.maleDetails?.viewOnWomen || '',
+        other.femaleDetails?.viewOnMarriage || '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(qLower)) continue;
+    }
 
     const compatibility = computeMutualCompatibility(me, other, settings.weights);
     if (compatibility.overall < minMatch) continue;
 
-    // Check marriage request relationship
     const outReq = outByTarget.get(other.id);
     const inReq = inBySender.get(other.id);
     let marriageRequestStatus: PublicProfileCard['marriageRequestStatus'] = 'none';
@@ -1014,9 +1336,8 @@ export async function discoverProfiles(
       marriageRequestStatus = 'rejected';
     }
 
-    // Check consent-gated facial features safely via rules
     const existingFeatStatus = featReqByTarget.get(other.id);
-    let featureRequestStatus: PublicProfileCard['featureRequestStatus'] =
+    const featureRequestStatus: PublicProfileCard['featureRequestStatus'] =
       existingFeatStatus === 'approved'
         ? 'approved'
         : existingFeatStatus === 'pending'
@@ -1024,26 +1345,6 @@ export async function discoverProfiles(
           : existingFeatStatus === 'rejected'
             ? 'rejected'
             : 'none';
-    let visibleFeatures: FacialFeatures | null = null;
-    if (featureRequestStatus === 'approved') {
-      try {
-        const fSnap = await getDoc(doc(db, 'features', other.id));
-        if (fSnap.exists()) {
-          const fd = fSnap.data();
-          visibleFeatures = {
-            eyeShape: fd.eyeShape || 'متوسطة',
-            eyebrowLength: fd.eyebrowLength || 'متوسطة',
-            eyebrowDensity: fd.eyebrowDensity || 'متوسطة',
-            noseShapeId: fd.noseShapeId || 'nose_balanced',
-            smileType: fd.smileType || 'ابتسامة هادئة',
-            skinToneIndex: safeInt(fd.skinToneIndex, 0, 10, 5),
-            allowDirectView: Boolean(fd.allowDirectView),
-          };
-        }
-      } catch {
-        // rules denied — keep hidden
-      }
-    }
 
     const summaryNote =
       other.gender === 'male'
@@ -1057,19 +1358,29 @@ export async function discoverProfiles(
       age: other.age,
       governorate: other.governorate,
       maritalStatus: other.maritalStatus,
+      hasChildren: other.hasChildren,
+      childrenCount: other.childrenCount,
+      childrenCustody: other.childrenCustody,
       education: other.education,
       occupation: other.occupation,
+      housingType: other.housingType,
+      incomeStability: other.incomeStability,
+      ethnicity: other.ethnicity,
+      hijabStyle: other.hijabStyle,
+      marriageReadiness: other.marriageReadiness,
       heightCm: other.heightCm,
       weightKg: other.hideWeight ? undefined : other.weightKg,
       religiosity: other.religiosity,
       religion: other.religion,
       sect: other.hideSect ? undefined : other.sect,
+      lineage: other.hideLineage || !isShiaSect(other.sect) ? undefined : other.lineage,
+      globalLifestyle: other.globalLifestyle,
       hobbies: other.hobbies,
       acceptingRequests: other.acceptingRequests,
       summaryNote,
       compatibility,
       featureRequestStatus,
-      features: visibleFeatures,
+      features: null,
       marriageRequestStatus,
       marriageRequestId,
       conversationId,
@@ -1090,9 +1401,21 @@ export async function discoverProfiles(
   const total = candidates.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const start = (Math.min(page, totalPages) - 1) * pageSize;
+  const pageSlice = candidates.slice(start, start + pageSize);
+
+  // Fetch consent-gated facial features ONLY for approved profiles on the visible page (in parallel + cached!)
+  const approvedOnPage = pageSlice.filter((c) => c.featureRequestStatus === 'approved');
+  if (approvedOnPage.length > 0) {
+    await Promise.all(
+      approvedOnPage.map(async (c) => {
+        const feat = await getCachedFeaturesDoc(c.id);
+        if (feat) c.features = feat;
+      })
+    );
+  }
 
   return {
-    items: candidates.slice(start, start + pageSize),
+    items: pageSlice,
     total,
     totalPages,
   };
@@ -1107,8 +1430,8 @@ export async function sendMarriageRequest(toUserId: string, note: string): Promi
   const settings = await getPublicSettings();
   const cleanNote = safeStr(note, 500);
   if (cleanNote) {
-    const check = checkProfanity(cleanNote, settings.bannedWords, settings.safeAllowlist);
-    if (check.isFlagged) throw new Error(PROFANITY_REJECTION_MESSAGE);
+    const check = checkChatModeration(cleanNote, settings.bannedWords, settings.safeAllowlist);
+    if (check.isFlagged) throw new ModerationWarningError(check, PROFANITY_REJECTION_MESSAGE);
   }
 
   const reqId = `mr_${uid.slice(0, 8)}_${toUserId.slice(0, 8)}_${Date.now()}`;
@@ -1121,6 +1444,7 @@ export async function sendMarriageRequest(toUserId: string, note: string): Promi
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    invalidateRelationsCache();
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `marriage_requests/${reqId}`);
   }
@@ -1141,14 +1465,8 @@ export async function listMyMarriageRequests(): Promise<{ incoming: MarriageRequ
   const profileMap = new Map<string, RequestUserPreview>();
   await Promise.all(
     Array.from(userIds).map(async (id) => {
-      try {
-        const s = await getDoc(doc(db, 'profiles', id));
-        if (s.exists()) {
-          profileMap.set(id, profileDocToPreview(id, s.data()));
-        }
-      } catch {
-        // hidden profile
-      }
+      const preview = await getCachedProfilePreview(id);
+      if (preview) profileMap.set(id, preview);
     })
   );
 
@@ -1188,6 +1506,7 @@ export async function respondToMarriageRequest(
 
   if (status === 'rejected') {
     await updateDoc(reqRef, { status: 'rejected', updatedAt: serverTimestamp() });
+    invalidateRelationsCache();
     return {};
   }
 
@@ -1213,6 +1532,7 @@ export async function respondToMarriageRequest(
     updatedAt: serverTimestamp(),
   });
   await batch.commit();
+  invalidateRelationsCache();
   return { conversationId: convId };
 }
 
@@ -1229,6 +1549,7 @@ export async function requestFeatureView(targetId: string, requesterName: string
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  invalidateRelationsCache();
 }
 
 export async function listMyFeatureRequests(): Promise<FeatureRequest[]> {
@@ -1246,14 +1567,8 @@ export async function listMyFeatureRequests(): Promise<FeatureRequest[]> {
   const previewMap = new Map<string, RequestUserPreview>();
   await Promise.all(
     Array.from(userIds).map(async (id) => {
-      try {
-        const s = await getDoc(doc(db, 'profiles', id));
-        if (s.exists()) {
-          previewMap.set(id, profileDocToPreview(id, s.data()));
-        }
-      } catch {
-        // hidden profile
-      }
+      const preview = await getCachedProfilePreview(id);
+      if (preview) previewMap.set(id, preview);
     })
   );
 
@@ -1284,6 +1599,7 @@ export async function respondToFeatureRequest(requestId: string, status: 'approv
     status,
     updatedAt: serverTimestamp(),
   });
+  invalidateRelationsCache();
 }
 
 // ---------- Conversations & Real-Time Ephemeral Chat (60-min TTL) ----------
@@ -1307,29 +1623,11 @@ export async function listMyConversations(): Promise<Conversation[]> {
     otherIds.add(data.participantA === uid ? String(data.participantB) : String(data.participantA));
   });
 
-  const otherMap = new Map<
-    string,
-    { id: string; displayName: string; gender: Gender; age: number; governorate: string; isOnline?: boolean; lastSeenAt?: string }
-  >();
+  const otherMap = new Map<string, OtherUserPreview>();
   await Promise.all(
     Array.from(otherIds).map(async (id) => {
-      try {
-        const s = await getDoc(doc(db, 'profiles', id));
-        if (s.exists()) {
-          const pd = s.data();
-          otherMap.set(id, {
-            id,
-            displayName: String(pd.displayName || 'عضو'),
-            gender: pd.gender === 'female' ? 'female' : 'male',
-            age: safeInt(pd.age, 18, 99, 25),
-            governorate: String(pd.governorate || ''),
-            isOnline: Boolean(pd.isOnline),
-            lastSeenAt: pd.lastSeenAt ? tsToIso(pd.lastSeenAt) : undefined,
-          });
-        }
-      } catch {
-        // hidden profile
-      }
+      const preview = await getCachedOtherUser(id);
+      otherMap.set(id, preview);
     })
   );
 
@@ -1349,10 +1647,101 @@ export async function listMyConversations(): Promise<Conversation[]> {
         lastMessagePreview: String(c.lastMessagePreview || ''),
         hasSeenReminderA: Boolean(c.hasSeenReminderA),
         hasSeenReminderB: Boolean(c.hasSeenReminderB),
+        typingA: Boolean(c.typingA),
+        typingB: Boolean(c.typingB),
         otherUser: otherMap.get(otherId) || { id: otherId, displayName: 'محادثة خاصة', gender: 'male', age: 25, governorate: '' },
       } as Conversation;
     })
     .sort((a, b) => (b.lastMessageAt || b.updatedAt).localeCompare(a.lastMessageAt || a.updatedAt));
+}
+
+/** Real-time inbox listener — micro-debounced dual merge + shared preview cache + live typing flags */
+export function subscribeMyConversations(
+  uid: string,
+  onData: (items: Conversation[]) => void
+): () => void {
+  if (!uid) return () => {};
+  const docsA = new Map<string, DocumentData>();
+  const docsB = new Map<string, DocumentData>();
+  let active = true;
+  let emitTimer: number | null = null;
+
+  const flushEmit = async () => {
+    const merged = new Map<string, DocumentData>();
+    docsA.forEach((v, k) => merged.set(k, v));
+    docsB.forEach((v, k) => merged.set(k, v));
+
+    const otherIds = new Set<string>();
+    merged.forEach((c) => {
+      const otherId = c.participantA === uid ? String(c.participantB) : String(c.participantA);
+      otherIds.add(otherId);
+    });
+
+    const otherMap = new Map<string, OtherUserPreview>();
+    await Promise.all(
+      Array.from(otherIds).map(async (id) => {
+        otherMap.set(id, await getCachedOtherUser(id));
+      })
+    );
+
+    if (!active) return;
+    const list: Conversation[] = [];
+    merged.forEach((c, id) => {
+      const otherId = c.participantA === uid ? String(c.participantB) : String(c.participantA);
+      list.push({
+        id,
+        participantA: String(c.participantA),
+        participantB: String(c.participantB),
+        requestId: String(c.requestId),
+        status: c.status || 'active',
+        createdAt: tsToIso(c.createdAt),
+        updatedAt: tsToIso(c.updatedAt),
+        lastMessageAt: c.lastMessageAt ? tsToIso(c.lastMessageAt) : undefined,
+        lastMessagePreview: String(c.lastMessagePreview || ''),
+        hasSeenReminderA: Boolean(c.hasSeenReminderA),
+        hasSeenReminderB: Boolean(c.hasSeenReminderB),
+        typingA: Boolean(c.typingA),
+        typingB: Boolean(c.typingB),
+        otherUser: otherMap.get(otherId) || { id: otherId, displayName: 'محادثة خاصة', gender: 'male', age: 25, governorate: '' },
+      });
+    });
+    list.sort((a, b) => (b.lastMessageAt || b.updatedAt).localeCompare(a.lastMessageAt || a.updatedAt));
+    onData(list);
+  };
+
+  const scheduleEmit = () => {
+    if (emitTimer !== null) return;
+    emitTimer = window.setTimeout(() => {
+      emitTimer = null;
+      void flushEmit();
+    }, 45);
+  };
+
+  const unsubA = onSnapshot(
+    query(collection(db, 'conversations'), where('participantA', '==', uid), limit(50)),
+    (snap) => {
+      docsA.clear();
+      snap.docs.forEach((d) => docsA.set(d.id, d.data()));
+      scheduleEmit();
+    },
+    () => {}
+  );
+  const unsubB = onSnapshot(
+    query(collection(db, 'conversations'), where('participantB', '==', uid), limit(50)),
+    (snap) => {
+      docsB.clear();
+      snap.docs.forEach((d) => docsB.set(d.id, d.data()));
+      scheduleEmit();
+    },
+    () => {}
+  );
+
+  return () => {
+    active = false;
+    if (emitTimer !== null) window.clearTimeout(emitTimer);
+    unsubA();
+    unsubB();
+  };
 }
 
 export function subscribeConversationMeta(
@@ -1387,18 +1776,42 @@ export function subscribeMessages(
     orderBy('createdAt', 'desc'),
     limit(30)
   );
-  return onSnapshot(
+  const markedReadIds = new Set<string>();
+  const deletingExpiredIds = new Set<string>();
+  let pendingUnreadRefs: Array<QueryDocumentSnapshot<DocumentData>['ref']> = [];
+
+  const flushPendingReads = () => {
+    if (pendingUnreadRefs.length === 0) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const refsToMark = pendingUnreadRefs;
+    pendingUnreadRefs = [];
+    const batch = writeBatch(db);
+    refsToMark.forEach((ref) => batch.update(ref, { status: 'read' }));
+    void batch.commit().catch(() => {});
+  };
+
+  if (typeof document !== 'undefined' && !isAdminReadOnly) {
+    document.addEventListener('visibilitychange', flushPendingReads);
+  }
+
+  const unsub = onSnapshot(
     q,
     (snap) => {
       const now = Date.now();
       const active: ChatMessage[] = [];
       const expiredRefs: Array<QueryDocumentSnapshot<DocumentData>['ref']> = [];
+      const unreadRefs: Array<QueryDocumentSnapshot<DocumentData>['ref']> = [];
+      const myUid = auth.currentUser?.uid || '';
+      const isVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
 
       snap.docs.forEach((d) => {
         const data = d.data();
         const expiresMs = tsToMs(data.expiresAt);
         if (expiresMs > 0 && expiresMs <= now) {
-          expiredRefs.push(d.ref);
+          if (!deletingExpiredIds.has(d.id)) {
+            deletingExpiredIds.add(d.id);
+            expiredRefs.push(d.ref);
+          }
           return;
         }
         active.push({
@@ -1410,24 +1823,23 @@ export function subscribeMessages(
           createdAt: tsToIso(data.createdAt),
           expiresAt: tsToIso(data.expiresAt),
         });
+        if (!isAdminReadOnly && myUid && data.senderId !== myUid && data.status !== 'read' && !markedReadIds.has(d.id)) {
+          if (isVisible) {
+            markedReadIds.add(d.id);
+            unreadRefs.push(d.ref);
+          } else if (!pendingUnreadRefs.some((r) => r.id === d.id)) {
+            markedReadIds.add(d.id);
+            pendingUnreadRefs.push(d.ref);
+          }
+        }
       });
 
-      // Permanently delete expired messages encountered in snapshot (allowed by rules)
-      if (expiredRefs.length > 0) {
-        expiredRefs.forEach((ref) => {
-          void deleteDoc(ref).catch(() => {});
-        });
-      }
-
-      // Mark incoming unread messages as read for real participants
-      if (!isAdminReadOnly && auth.currentUser?.uid) {
-        const myUid = auth.currentUser.uid;
-        snap.docs.forEach((d) => {
-          const data = d.data();
-          if (data.senderId !== myUid && data.status !== 'read' && tsToMs(data.expiresAt) > now) {
-            void updateDoc(d.ref, { status: 'read' }).catch(() => {});
-          }
-        });
+      // Single batched commit for expired message deletions and visible read receipts
+      if (expiredRefs.length > 0 || unreadRefs.length > 0) {
+        const batch = writeBatch(db);
+        expiredRefs.forEach((ref) => batch.delete(ref));
+        unreadRefs.forEach((ref) => batch.update(ref, { status: 'read' }));
+        void batch.commit().catch(() => {});
       }
 
       active.reverse(); // oldest -> newest for display
@@ -1438,6 +1850,13 @@ export function subscribeMessages(
       onError(mapAuthError(err));
     }
   );
+
+  return () => {
+    unsub();
+    if (typeof document !== 'undefined' && !isAdminReadOnly) {
+      document.removeEventListener('visibilitychange', flushPendingReads);
+    }
+  };
 }
 
 export async function loadOlderMessages(
@@ -1453,11 +1872,12 @@ export async function loadOlderMessages(
   const snap = await getDocs(q);
   const now = Date.now();
   const items: ChatMessage[] = [];
+  const expiredRefs: Array<QueryDocumentSnapshot<DocumentData>['ref']> = [];
   snap.docs.forEach((d) => {
     const data = d.data();
     const expMs = tsToMs(data.expiresAt);
     if (expMs > 0 && expMs <= now) {
-      void deleteDoc(d.ref).catch(() => {});
+      expiredRefs.push(d.ref);
       return;
     }
     items.push({
@@ -1470,26 +1890,44 @@ export async function loadOlderMessages(
       expiresAt: tsToIso(data.expiresAt),
     });
   });
+  if (expiredRefs.length > 0) {
+    const batch = writeBatch(db);
+    expiredRefs.forEach((ref) => batch.delete(ref));
+    void batch.commit().catch(() => {});
+  }
   items.reverse();
   const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
   return { items, lastDoc, hasMore: snap.docs.length === 30 };
 }
 
-export async function sendChatMessage(conversationId: string, rawText: string): Promise<void> {
+export async function sendChatMessage(
+  conversationId: string,
+  rawText: string,
+  clearTypingField?: 'typingA' | 'typingB'
+): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('يرجى تسجيل الدخول أولاً.');
   const text = safeStr(rawText, 1500);
   if (!text) return;
 
   const settings = await getPublicSettings();
-  const check = checkProfanity(text, settings.bannedWords, settings.safeAllowlist);
+  const check = checkChatModeration(text, settings.bannedWords, settings.safeAllowlist);
   if (check.isFlagged) {
-    throw new Error(PROFANITY_REJECTION_MESSAGE);
+    throw new ModerationWarningError(check, PROFANITY_REJECTION_MESSAGE);
   }
 
   const msgId = `m_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const ttlMs = (settings.messageTtlMinutes || 60) * 60 * 1000;
   const expiresAt = Timestamp.fromMillis(Date.now() + ttlMs);
+
+  const convUpdate: Record<string, unknown> = {
+    lastMessageAt: serverTimestamp(),
+    lastMessagePreview: text.slice(0, 120),
+    updatedAt: serverTimestamp(),
+  };
+  if (clearTypingField) {
+    convUpdate[clearTypingField] = false;
+  }
 
   const batch = writeBatch(db);
   batch.set(doc(db, 'conversations', conversationId, 'messages', msgId), {
@@ -1499,11 +1937,7 @@ export async function sendChatMessage(conversationId: string, rawText: string): 
     createdAt: serverTimestamp(),
     expiresAt,
   });
-  batch.update(doc(db, 'conversations', conversationId), {
-    lastMessageAt: serverTimestamp(),
-    lastMessagePreview: text.slice(0, 120),
-    updatedAt: serverTimestamp(),
-  });
+  batch.update(doc(db, 'conversations', conversationId), convUpdate);
   await batch.commit();
 }
 
@@ -1539,29 +1973,20 @@ export async function listMyBlocks(): Promise<BlockRecord[]> {
   const uid = auth.currentUser?.uid;
   if (!uid) return [];
   const snap = await getDocs(query(collection(db, 'blocks'), where('blockerId', '==', uid), limit(100)));
-  const items: BlockRecord[] = [];
-  for (const d of snap.docs) {
-    const b = d.data();
-    let blockedName = 'مستخدم';
-    let blockedGender: Gender = 'male';
-    try {
-      const p = await getDoc(doc(db, 'profiles', String(b.blockedId)));
-      if (p.exists()) {
-        blockedName = String(p.data().displayName || 'مستخدم');
-        blockedGender = p.data().gender === 'female' ? 'female' : 'male';
-      }
-    } catch {
-      // ignore hidden
-    }
-    items.push({
-      id: d.id,
-      blockerId: String(b.blockerId),
-      blockedId: String(b.blockedId),
-      createdAt: tsToIso(b.createdAt),
-      blockedName,
-      blockedGender,
-    });
-  }
+  const items = await Promise.all(
+    snap.docs.map(async (d) => {
+      const b = d.data();
+      const preview = await getCachedProfilePreview(String(b.blockedId));
+      return {
+        id: d.id,
+        blockerId: String(b.blockerId),
+        blockedId: String(b.blockedId),
+        createdAt: tsToIso(b.createdAt),
+        blockedName: preview?.displayName || 'مستخدم',
+        blockedGender: preview?.gender || 'male',
+      } as BlockRecord;
+    })
+  );
   return items;
 }
 
@@ -1581,12 +2006,14 @@ export async function blockUser(blockedId: string, conversationId?: string): Pro
     });
   }
   await batch.commit();
+  invalidateRelationsCache();
 }
 
 export async function unblockUser(blockedId: string): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) return;
   await deleteDoc(doc(db, 'blocks', `${uid}_${blockedId}`));
+  invalidateRelationsCache();
 }
 
 export async function createReport(params: {
@@ -1615,22 +2042,27 @@ export async function createReport(params: {
   await setDoc(doc(db, 'reports', repId), payload);
 }
 
-// ---------- Notifications (24h TTL) ----------
+// ---------- Notifications (24h TTL, Batched Expired Cleanup) ----------
 export function subscribeMyNotifications(
   uid: string,
   onData: (items: NotificationItem[]) => void
 ): () => void {
   const q = query(collection(db, 'notifications'), where('userId', '==', uid), limit(50));
+  const deletingExpiredIds = new Set<string>();
   return onSnapshot(
     q,
     (snap) => {
       const now = Date.now();
       const active: NotificationItem[] = [];
+      const expiredRefs: Array<QueryDocumentSnapshot<DocumentData>['ref']> = [];
       snap.docs.forEach((d) => {
         const n = d.data();
         const expMs = tsToMs(n.expiresAt);
         if (expMs > 0 && expMs <= now) {
-          void deleteDoc(d.ref).catch(() => {});
+          if (!deletingExpiredIds.has(d.id)) {
+            deletingExpiredIds.add(d.id);
+            expiredRefs.push(d.ref);
+          }
           return;
         }
         active.push({
@@ -1647,6 +2079,11 @@ export function subscribeMyNotifications(
           expiresAt: tsToIso(n.expiresAt),
         });
       });
+      if (expiredRefs.length > 0) {
+        const batch = writeBatch(db);
+        expiredRefs.forEach((ref) => batch.delete(ref));
+        void batch.commit().catch(() => {});
+      }
       active.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       onData(active);
     },
@@ -1679,33 +2116,50 @@ export async function replyToNotification(notif: NotificationItem, senderLabel: 
   });
 }
 
-// ---------- Admin (Strictly Verified Google Account — Zero Env Vars!) ----------
-async function isUserEmailVerifiedFresh(user: NonNullable<typeof auth.currentUser>): Promise<boolean> {
-  if (user.emailVerified) return true;
-  await user.reload().catch(() => {});
-  if (user.emailVerified) return true;
+async function getFreshVerificationInfo(user: NonNullable<typeof auth.currentUser>): Promise<{
+  verified: boolean;
+  topEmail: string;
+  providerEmail: string;
+  tokenEmail: string;
+  tokenVerified: boolean;
+  providers: string;
+}> {
+  if (!user.emailVerified) {
+    await user.reload().catch(() => {});
+  }
   const tokenRes = await user.getIdTokenResult(true).catch(() => null);
-  return tokenRes?.claims?.email_verified === true;
+  const tokenEmail = typeof tokenRes?.claims?.email === 'string' ? tokenRes.claims.email : '';
+  const tokenVerified = tokenRes?.claims?.email_verified === true;
+  const providerEmail = user.providerData.find((p) => p.providerId === 'google.com')?.email || '';
+  const providers = user.providerData.map((p) => p.providerId).join(' / ') || 'unknown';
+  return {
+    verified: Boolean(user.emailVerified || tokenVerified),
+    topEmail: user.email || '',
+    providerEmail,
+    tokenEmail,
+    tokenVerified,
+    providers,
+  };
 }
 
 export async function checkCurrentGoogleAdmin(): Promise<{ isAdmin: boolean; email: string }> {
   const user = auth.currentUser;
   if (!user) return { isAdmin: false, email: '' };
-  const verified = await isUserEmailVerifiedFresh(user);
-  if (!verified) return { isAdmin: false, email: '' };
-  const email = (user.email || '').toLowerCase();
-  if (email === ADMIN_PRIMARY_EMAIL.toLowerCase()) {
-    return { isAdmin: true, email: user.email || ADMIN_PRIMARY_EMAIL };
+  const info = await getFreshVerificationInfo(user);
+  if (!info.verified) return { isAdmin: false, email: '' };
+  const resolvedEmail = (info.topEmail || info.tokenEmail || info.providerEmail).toLowerCase();
+  if (resolvedEmail === ADMIN_PRIMARY_EMAIL.toLowerCase()) {
+    return { isAdmin: true, email: info.topEmail || info.tokenEmail || ADMIN_PRIMARY_EMAIL };
   }
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
     if (snap.exists()) {
-      return { isAdmin: true, email: user.email || '' };
+      return { isAdmin: true, email: info.topEmail || info.tokenEmail || '' };
     }
   } catch {
     // not admin
   }
-  return { isAdmin: false, email: user.email || '' };
+  return { isAdmin: false, email: info.topEmail || info.tokenEmail || '' };
 }
 
 export async function loginAdminWithGoogle(): Promise<{ email: string }> {
@@ -1715,12 +2169,12 @@ export async function loginAdminWithGoogle(): Promise<{ email: string }> {
   } catch (err) {
     throw new Error(mapAuthError(err));
   }
-  const verified = await isUserEmailVerifiedFresh(user);
-  if (!verified) {
-    const email = user.email || '';
-    const isPrimary = email.toLowerCase() === ADMIN_PRIMARY_EMAIL.toLowerCase();
+  const info = await getFreshVerificationInfo(user);
+  const resolvedEmail = info.topEmail || info.tokenEmail || info.providerEmail || '';
+  if (!info.verified) {
+    const isPrimary = resolvedEmail.toLowerCase() === ADMIN_PRIMARY_EMAIL.toLowerCase();
     let sentVerification = false;
-    if (isPrimary) {
+    if (isPrimary && info.topEmail) {
       try {
         await sendEmailVerification(user);
         sentVerification = true;
@@ -1728,23 +2182,28 @@ export async function loginAdminWithGoogle(): Promise<{ email: string }> {
         sentVerification = false;
       }
     }
-    const providers = user.providerData.map((p) => p.providerId).join(' / ') || 'unknown';
+    const diag = `email="${info.topEmail || 'null'}" | providerEmail="${info.providerEmail || 'null'}" | tokenEmail="${info.tokenEmail || 'null'}" | tokenVerified=${info.tokenVerified} | providers=${info.providers}`;
     await signOut(auth);
+    if (!info.topEmail && info.providers.includes('google.com')) {
+      throw new Error(
+        `حساب Google وصل بدون بريد رئيسي موثّق. تأكد من اختيار "Link accounts that use the same email" والضغط على Save داخل Authentication ← Settings ← User account linking، ثم احذف المستخدم من قائمة Users وسجّل الدخول مجدداً. [${diag}]`
+      );
+    }
     if (sentVerification) {
       throw new Error(
-        `بريد الحساب (${email}) غير موثق داخل Firebase بعد (${providers}). أرسلنا رابط توثيق الآن إلى بريدك — افتحه ثم اضغط تسجيل الدخول مجدداً.`
+        `بريد الحساب (${resolvedEmail}) غير موثق داخل Firebase بعد. أرسلنا رابط توثيق الآن إلى بريدك — افتحه ثم اضغط تسجيل الدخول مجدداً. [${diag}]`
       );
     }
     throw new Error(
-      `بريد الحساب (${email || 'غير معروف'}) غير موثق داخل Firebase (${providers}). افتح Firebase Console ← Authentication ← Users واحذف السجل القديم لهذا البريد ثم سجّل الدخول بحساب Google من جديد.`
+      `بريد الحساب (${resolvedEmail || 'غير معروف'}) غير موثق داخل Firebase. [${diag}]`
     );
   }
-  if ((user.email || '').toLowerCase() === ADMIN_PRIMARY_EMAIL.toLowerCase()) {
-    return { email: user.email || ADMIN_PRIMARY_EMAIL };
+  if (resolvedEmail.toLowerCase() === ADMIN_PRIMARY_EMAIL.toLowerCase()) {
+    return { email: resolvedEmail };
   }
   const admSnap = await getDoc(doc(db, 'admins', user.uid)).catch(() => null);
   if (admSnap?.exists()) {
-    return { email: user.email || '' };
+    return { email: resolvedEmail };
   }
   await signOut(auth);
   throw new Error('هذا الحساب غير مخوّل للدخول إلى لوحة الإدارة المستقلة.');
@@ -1764,7 +2223,7 @@ async function writeAuditLog(action: string, targetId?: string, details?: string
   await setDoc(doc(db, 'admin_audit_logs', logId), payload).catch(() => {});
 }
 
-export async function loadAdminBundle(filters: { q: string; gender: string; governorate: string; status: string }): Promise<{
+export async function loadAdminBundle(forceRefresh = false): Promise<{
   stats: AdminStats;
   users: AdminUserSummary[];
   reports: ReportRecord[];
@@ -1773,20 +2232,52 @@ export async function loadAdminBundle(filters: { q: string; gender: string; gove
   settings: PlatformSettings;
   auditLogs: AuditLog[];
 }> {
-  const [profSnap, accSnap, mrSnap, convSnap, blkSnap, repSnap, ntfSnap, logSnap, settings] = await Promise.all([
-    getDocs(query(collection(db, 'profiles'), limit(200))),
-    getDocs(query(collection(db, 'accounts_private'), limit(200))),
-    getDocs(query(collection(db, 'marriage_requests'), limit(200))),
-    getDocs(query(collection(db, 'conversations'), limit(100))),
+  if (!forceRefresh && adminBundleCache && Date.now() - adminBundleCache.ts < ADMIN_BUNDLE_TTL_MS) {
+    return adminBundleCache.data;
+  }
+
+  const [
+    profSnap,
+    accSnap,
+    presSnap,
+    mrSnap,
+    convSnap,
+    blkSnap,
+    repSnap,
+    ntfSnap,
+    logSnap,
+    settings,
+    exactCounts,
+  ] = await Promise.all([
+    getDocs(query(collection(db, 'profiles'), limit(300))),
+    getDocs(query(collection(db, 'accounts_private'), limit(300))),
+    getDocs(query(collection(db, 'presence'), limit(500))).catch(() => null),
+    getDocs(query(collection(db, 'marriage_requests'), limit(300))),
+    getDocs(query(collection(db, 'conversations'), limit(150))),
     getDocs(query(collection(db, 'blocks'), limit(200))),
-    getDocs(query(collection(db, 'reports'), limit(100))),
-    getDocs(query(collection(db, 'notifications'), limit(100))),
-    getDocs(query(collection(db, 'admin_audit_logs'), orderBy('createdAt', 'desc'), limit(60))),
-    getPublicSettings(true),
+    getDocs(query(collection(db, 'reports'), limit(150))),
+    getDocs(query(collection(db, 'notifications'), limit(120))),
+    getDocs(query(collection(db, 'admin_audit_logs'), orderBy('createdAt', 'desc'), limit(80))),
+    getPublicSettings(forceRefresh),
+    Promise.all([
+      getCountFromServer(collection(db, 'profiles')).then((s) => s.data().count).catch(() => null),
+      getCountFromServer(collection(db, 'marriage_requests')).then((s) => s.data().count).catch(() => null),
+      getCountFromServer(collection(db, 'blocks')).then((s) => s.data().count).catch(() => null),
+      getCountFromServer(collection(db, 'reports')).then((s) => s.data().count).catch(() => null),
+    ]),
   ]);
 
   const accByUid = new Map<string, DocumentData>();
   accSnap.docs.forEach((d) => accByUid.set(d.id, d.data()));
+
+  const presenceByUid = new Map<string, { isOnline: boolean; lastSeenAt?: string }>();
+  presSnap?.docs.forEach((d) => {
+    const pd = d.data();
+    presenceByUid.set(d.id, {
+      isOnline: Boolean(pd.isOnline),
+      lastSeenAt: pd.lastSeenAt ? tsToIso(pd.lastSeenAt) : undefined,
+    });
+  });
 
   const nameByUid = new Map<string, string>();
   const allProfiles: UserProfile[] = [];
@@ -1794,6 +2285,11 @@ export async function loadAdminBundle(filters: { q: string; gender: string; gove
 
   profSnap.docs.forEach((d) => {
     const p = docToUserProfile(d.id, d.data());
+    const livePres = presenceByUid.get(d.id);
+    if (livePres) {
+      p.isOnline = livePres.isOnline;
+      p.lastSeenAt = livePres.lastSeenAt;
+    }
     allProfiles.push(p);
     nameByUid.set(d.id, p.displayName);
     const acc = accByUid.get(d.id);
@@ -1805,12 +2301,29 @@ export async function loadAdminBundle(filters: { q: string; gender: string; gove
       age: p.age,
       governorate: p.governorate,
       maritalStatus: p.maritalStatus,
+      hasChildren: p.hasChildren,
+      childrenCount: p.childrenCount,
+      childrenCustody: p.childrenCustody,
       education: p.education,
       occupation: p.occupation,
+      religion: p.religion,
+      sect: p.sect,
+      lineage: isShiaSect(p.sect) ? p.lineage : '',
+      religiosity: p.religiosity,
+      housingType: p.housingType,
+      incomeStability: p.incomeStability,
+      ethnicity: p.ethnicity,
+      hijabStyle: p.hijabStyle,
+      marriageReadiness: p.marriageReadiness,
+      heightCm: p.heightCm,
+      hobbies: p.hobbies,
+      globalLifestyle: p.globalLifestyle,
       status: p.status,
       isHidden: p.isHidden,
       acceptingRequests: p.acceptingRequests,
       covenantAccepted: p.covenantAccepted,
+      isOnline: p.isOnline,
+      lastSeenAt: p.lastSeenAt,
       passwordStatus: 'مشفرة لدى Firebase Auth (غير قابلة للعرض)',
       failedLoginAttempts: 0,
       riskFlags: Array.isArray(acc?.riskFlags) ? acc.riskFlags : [],
@@ -1819,14 +2332,25 @@ export async function loadAdminBundle(filters: { q: string; gender: string; gove
     });
   });
 
-  // Compute Stats
+  // Compute High-Precision Stats (exact server counts where available!)
   const byGovernorate: Record<string, number> = {};
   const byAgeGroup: Record<string, number> = { '18-24': 0, '25-32': 0, '33-40': 0, '41+': 0 };
   const byEducation: Record<string, number> = {};
   const byStatus: Record<string, number> = {};
+  const byMaritalStatus: Record<string, number> = {};
+  const byReadiness: Record<string, number> = {};
   let menCount = 0;
   let womenCount = 0;
   let activeUsers = 0;
+  let hiddenUsers = 0;
+  let onlineNowCount = 0;
+  let covenantAcceptedCount = 0;
+  let withChildrenCount = 0;
+  let withoutChildrenCount = 0;
+  let shiaCount = 0;
+  let sadaCount = 0;
+  let awamCount = 0;
+  let ageSum = 0;
   let newUsersLast7Days = 0;
   const sevenDaysAgo = Date.now() - 7 * 24 * 3600 * 1000;
 
@@ -1834,25 +2358,47 @@ export async function loadAdminBundle(filters: { q: string; gender: string; gove
     if (p.gender === 'male') menCount += 1;
     else womenCount += 1;
     if (p.status === 'active') activeUsers += 1;
+    if (p.isHidden) hiddenUsers += 1;
+    if (formatPresence(p.isOnline, p.lastSeenAt).isNowOnline) onlineNowCount += 1;
+    if (p.covenantAccepted) covenantAcceptedCount += 1;
+    if (p.hasChildren === true) withChildrenCount += 1;
+    else withoutChildrenCount += 1;
+    if (isShiaSect(p.sect)) {
+      shiaCount += 1;
+      if (p.lineage === 'سادة') sadaCount += 1;
+      else if (p.lineage === 'عوام') awamCount += 1;
+    }
+    ageSum += p.age;
     if (Date.parse(p.createdAt) >= sevenDaysAgo) newUsersLast7Days += 1;
     byGovernorate[p.governorate] = (byGovernorate[p.governorate] || 0) + 1;
     byEducation[p.education] = (byEducation[p.education] || 0) + 1;
     byStatus[p.status] = (byStatus[p.status] || 0) + 1;
+    byMaritalStatus[p.maritalStatus] = (byMaritalStatus[p.maritalStatus] || 0) + 1;
+    if (p.marriageReadiness) {
+      byReadiness[p.marriageReadiness] = (byReadiness[p.marriageReadiness] || 0) + 1;
+    }
     if (p.age <= 24) byAgeGroup['18-24'] += 1;
     else if (p.age <= 32) byAgeGroup['25-32'] += 1;
     else if (p.age <= 40) byAgeGroup['33-40'] += 1;
     else byAgeGroup['41+'] += 1;
   });
 
+  let pendingRequests = 0;
   let acceptedRequests = 0;
   let rejectedRequests = 0;
   mrSnap.docs.forEach((d) => {
     const st = d.data().status;
     if (st === 'accepted') acceptedRequests += 1;
     else if (st === 'rejected') rejectedRequests += 1;
+    else if (st === 'pending') pendingRequests += 1;
   });
 
+  const decided = acceptedRequests + rejectedRequests;
+  const acceptanceRate = decided > 0 ? Math.round((acceptedRequests / decided) * 100) : 0;
+  const avgAge = allProfiles.length > 0 ? Number((ageSum / allProfiles.length).toFixed(1)) : 0;
+
   const activeConversations = convSnap.docs.filter((d) => d.data().status === 'active').length;
+  const endedConversations = convSnap.docs.filter((d) => d.data().status !== 'active').length;
   const openReports = repSnap.docs.filter((d) => d.data().status === 'open').length;
 
   let highMatchesEstimate = 0;
@@ -1867,34 +2413,38 @@ export async function loadAdminBundle(filters: { q: string; gender: string; gove
   });
 
   const stats: AdminStats = {
-    totalUsers: allProfiles.length,
+    totalUsers: exactCounts[0] ?? allProfiles.length,
     menCount,
     womenCount,
     activeUsers,
+    hiddenUsers,
+    onlineNowCount,
+    covenantAcceptedCount,
+    withChildrenCount,
+    withoutChildrenCount,
+    shiaCount,
+    sadaCount,
+    awamCount,
+    avgAge,
+    acceptanceRate,
     newUsersLast7Days,
-    totalMarriageRequests: mrSnap.docs.length,
+    totalMarriageRequests: exactCounts[1] ?? mrSnap.docs.length,
+    pendingRequests,
     acceptedRequests,
     rejectedRequests,
     activeConversations,
-    totalBlocks: blkSnap.docs.length,
-    totalReports: repSnap.docs.length,
+    endedConversations,
+    totalBlocks: exactCounts[2] ?? blkSnap.docs.length,
+    totalReports: exactCounts[3] ?? repSnap.docs.length,
     openReports,
     highMatchesEstimate,
     byGovernorate,
     byAgeGroup,
     byEducation,
     byStatus,
+    byMaritalStatus,
+    byReadiness,
   };
-
-  // Filtered users list
-  const qLower = filters.q.trim().toLowerCase();
-  const users = allUsers.filter((u) => {
-    if (filters.gender && u.gender !== filters.gender) return false;
-    if (filters.governorate && u.governorate !== filters.governorate) return false;
-    if (filters.status && u.status !== filters.status) return false;
-    if (qLower && !`${u.displayName} ${u.handle} ${u.id}`.toLowerCase().includes(qLower)) return false;
-    return true;
-  });
 
   const reports: ReportRecord[] = repSnap.docs
     .map((d) => {
@@ -1971,7 +2521,9 @@ export async function loadAdminBundle(filters: { q: string; gender: string; gove
     };
   });
 
-  return { stats, users, reports, conversations, notifications, settings, auditLogs };
+  const bundle = { stats, users: allUsers, reports, conversations, notifications, settings, auditLogs };
+  adminBundleCache = { ts: Date.now(), data: bundle };
+  return bundle;
 }
 
 export async function adminLogChatView(conversationId: string): Promise<void> {
@@ -1996,6 +2548,8 @@ export async function adminModerateUser(
     });
   }
   await batch.commit();
+  adminBundleCache = null;
+  invalidateDiscoverCache();
   await writeAuditLog('تعديل حالة مستخدم', uid, JSON.stringify(patch));
 }
 
@@ -2004,6 +2558,7 @@ export async function adminResolveReport(reportId: string, status: 'resolved' | 
     status,
     updatedAt: serverTimestamp(),
   });
+  adminBundleCache = null;
   await writeAuditLog('معالجة بلاغ', reportId, `الحالة الجديدة: ${status}`);
 }
 
@@ -2019,6 +2574,8 @@ export async function adminSaveSettings(next: PlatformSettings): Promise<Platfor
     updatedAt: serverTimestamp(),
   });
   cachedSettings = sanitized;
+  cachedSettingsTs = Date.now();
+  adminBundleCache = null;
   await writeAuditLog('تحديث إعدادات المنصة', 'platform', 'تم حفظ الأوزان/السياسات/الكلمات المحظورة في Firestore.');
   return sanitized;
 }
@@ -2032,18 +2589,29 @@ export async function adminSendBroadcast(params: {
   body: string;
   allowReply: boolean;
 }): Promise<number> {
-  const snap = await getDocs(query(collection(db, 'profiles'), limit(200)));
-  const targets = snap.docs
-    .filter((d) => {
-      const p = d.data();
-      if (params.targetGroup === 'single') return d.id === params.targetUserId;
-      if (params.targetGroup === 'male') return p.gender === 'male';
-      if (params.targetGroup === 'female') return p.gender === 'female';
-      if (params.targetGroup === 'divorced_female') return p.gender === 'female' && String(p.maritalStatus || '').includes('مطلق');
-      if (params.targetGroup === 'divorced_male') return p.gender === 'male' && String(p.maritalStatus || '').includes('مطلق');
-      return true;
-    })
-    .map((d) => d.id);
+  const targets: string[] = [];
+  if (params.targetGroup === 'single') {
+    if (params.targetUserId) targets.push(params.targetUserId);
+  } else {
+    // Cursor-paginated profile scan supports up to 3,000 recipients safely per broadcast
+    let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+    for (let page = 0; page < 10; page += 1) {
+      const snap: Awaited<ReturnType<typeof getDocs<DocumentData, DocumentData>>> = cursor
+        ? await getDocs(query(collection(db, 'profiles'), startAfter(cursor), limit(300)))
+        : await getDocs(query(collection(db, 'profiles'), limit(300)));
+      if (snap.empty) break;
+      snap.docs.forEach((d) => {
+        const p = d.data();
+        if (params.targetGroup === 'male' && p.gender !== 'male') return;
+        if (params.targetGroup === 'female' && p.gender !== 'female') return;
+        if (params.targetGroup === 'divorced_female' && !(p.gender === 'female' && String(p.maritalStatus || '').includes('مطلق'))) return;
+        if (params.targetGroup === 'divorced_male' && !(p.gender === 'male' && String(p.maritalStatus || '').includes('مطلق'))) return;
+        targets.push(d.id);
+      });
+      if (snap.docs.length < 300) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    }
+  }
 
   const expiresAt = Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000);
   let sent = 0;
@@ -2067,6 +2635,7 @@ export async function adminSendBroadcast(params: {
     });
     await batch.commit();
   }
+  adminBundleCache = null;
   await writeAuditLog('إرسال إشعار جماعي/موجه', undefined, `العنوان: ${params.title} — إلى ${sent} مستخدم.`);
   return sent;
 }

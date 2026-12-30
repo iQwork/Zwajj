@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase.ts';
 import {
@@ -40,6 +40,23 @@ export default function App() {
   const [incomeLockUntil, setIncomeLockUntil] = useState<number | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [handle, setHandle] = useState('');
+  const [restoringSession, setRestoringSession] = useState<boolean>(() => !isAdminHash());
+
+  const viewRef = useRef<AppView>(view);
+  const profileRef = useRef<UserProfile | null>(profile);
+  const authModalRef = useRef<'login' | 'register' | null>(authModal);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  useEffect(() => {
+    authModalRef.current = authModal;
+  }, [authModal]);
 
   useEffect(() => {
     void getPublicSettings()
@@ -55,19 +72,58 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Restore active Firebase Auth session seamlessly (without switching out of admin view)
+  // Restore active Firebase Auth session and navigate back to workspace/covenant on page refresh
   useEffect(() => {
+    let active = true;
+    const safetyTimer = window.setTimeout(() => {
+      if (active) setRestoringSession(false);
+    }, 4500);
+
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (!fbUser || view === 'admin') return;
-      if (profile && profile.id === fbUser.uid) return;
-      const session = await loadCurrentUserSession(fbUser.uid);
-      if (session) {
-        setProfile(session.profile);
-        setHandle(session.handle);
+      if (!active) return;
+      if (!fbUser || viewRef.current === 'admin' || authModalRef.current) {
+        setRestoringSession(false);
+        return;
+      }
+      if (profileRef.current && profileRef.current.id === fbUser.uid) {
+        if (viewRef.current === 'landing') {
+          setView(profileRef.current.covenantAccepted ? 'workspace' : 'covenant');
+        }
+        setRestoringSession(false);
+        return;
+      }
+      try {
+        const session = await loadCurrentUserSession(fbUser.uid);
+        const latestView = viewRef.current as AppView;
+        if (!active || authModalRef.current || latestView === 'admin') return;
+        if (session) {
+          if (session.profile.status === 'banned' || session.profile.status === 'suspended') {
+            await logoutCurrentUser().catch(() => {});
+            setProfile(null);
+            setHandle('');
+            setView('landing');
+          } else {
+            setProfile(session.profile);
+            setHandle(session.handle);
+            if (viewRef.current === 'landing') {
+              setView(session.profile.covenantAccepted ? 'workspace' : 'covenant');
+            }
+          }
+        }
+      } finally {
+        if (active) {
+          window.clearTimeout(safetyTimer);
+          setRestoringSession(false);
+        }
       }
     });
-    return () => unsub();
-  }, [profile, view]);
+
+    return () => {
+      active = false;
+      window.clearTimeout(safetyTimer);
+      unsub();
+    };
+  }, []);
 
   const handleAuthenticated = (payload: {
     profile: UserProfile;
@@ -131,7 +187,14 @@ export default function App() {
 
       {view !== 'admin' && (
         <div className="mithaq-mobile-shell">
-          {view === 'landing' && (
+          {view === 'landing' && restoringSession && (
+            <div className="min-h-[100dvh] bg-white flex flex-col items-center justify-center gap-3 px-6 text-center">
+              <div className="w-10 h-10 rounded-full border-3 border-[#e7e9ee] border-t-[#0a63e0] animate-spin" />
+              <p className="text-sm font-medium text-[#5f6470]">جاري التحقق من الجلسة...</p>
+            </div>
+          )}
+
+          {view === 'landing' && !restoringSession && (
             <LandingPage
               settings={settings}
               onRegister={() => {

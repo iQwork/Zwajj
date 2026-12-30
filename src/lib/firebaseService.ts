@@ -805,13 +805,13 @@ export async function completeGoogleUserRegistration(params: {
 export async function loadCurrentUserSession(uid: string): Promise<{ profile: UserProfile; handle: string } | null> {
   try {
     const [accSnap, profSnap, featSnap] = await Promise.all([
-      getDoc(doc(db, 'accounts_private', uid)),
+      getDoc(doc(db, 'accounts_private', uid)).catch(() => null),
       getDoc(doc(db, 'profiles', uid)),
-      getDoc(doc(db, 'features', uid)),
+      getDoc(doc(db, 'features', uid)).catch(() => null),
     ]);
     if (!profSnap.exists()) return null;
-    const handle = accSnap.exists() ? String(accSnap.data().handle || '') : '';
-    const profile = docToUserProfile(uid, profSnap.data(), featSnap.exists() ? featSnap.data() : null);
+    const handle = accSnap && accSnap.exists() ? String(accSnap.data().handle || '') : '';
+    const profile = docToUserProfile(uid, profSnap.data(), featSnap && featSnap.exists() ? featSnap.data() : null);
     return { profile, handle };
   } catch {
     return null;
